@@ -13,25 +13,25 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# CSS: Hide GitHub/Share, Keep Sidebar Arrow Visible
+# ULTIMATE CSS FIX: Hide ONLY top-right buttons, protect sidebar
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* 1. Completely hide the top-right toolbar (GitHub, Share, Star, Edit) */
-    [data-testid="stToolbar"] {
+    /* Hide Share, GitHub, and Edit buttons inside the top toolbar */
+    .stApp [data-testid="stToolbar"] > div {
         display: none !important;
     }
     
-    /* 2. Hide Main Menu (3 dots) & Footer */
-    #MainMenu {visibility: hidden;}
-    footer {visibility: hidden;}
-
-    /* 3. CRITICAL: Force the sidebar toggle button to remain visible */
+    /* Ensure the sidebar toggle container is always visible */
     [data-testid="stSidebarCollapsedControl"] {
         display: flex !important;
         visibility: visible !important;
-        color: #2e7d32 !important; /* Make it match the brand */
+        z-index: 9999 !important;
     }
+
+    /* Hide Main Menu & Footer */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
 
     /* --- UI ENHANCEMENTS --- */
     /* Glassmorphism KPI Cards */
@@ -100,7 +100,6 @@ if st.session_state["user"] is None:
         except:
             pass 
             
-        # Removed duplicate text since your logo already has the company name!
         st.markdown("<p style='text-align: center; color: #64748b; font-size: 1.1em; margin-bottom: 2rem; margin-top: 1rem;'>Sustainable Energy Solutions for a Greener Tomorrow</p>", unsafe_allow_html=True)
         
         with st.container():
