@@ -9,20 +9,20 @@ st.set_page_config(
     page_title="Rupan Renewables ERP",
     page_icon="🌱",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded"  # Forces sidebar open
 )
 
 # ------------------------------------------------------------
-# ULTIMATE CSS FIX: Hide ONLY top-right buttons, protect sidebar
+# CSS: Hide ONLY the right-side icons, protect left-side arrow
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* Hide Share, GitHub, and Edit buttons inside the top toolbar */
-    .stApp [data-testid="stToolbar"] > div {
+    /* Hide the Share, GitHub, Edit icons on the right side of the header */
+    [data-testid="stToolbar"] > div:first-child {
         display: none !important;
     }
     
-    /* Ensure the sidebar toggle container is always visible */
+    /* Ensure the sidebar toggle button on the left is ALWAYS visible */
     [data-testid="stSidebarCollapsedControl"] {
         display: flex !important;
         visibility: visible !important;
