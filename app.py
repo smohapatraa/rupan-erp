@@ -13,19 +13,26 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# SAFE CSS: Hide Top-Right Toolbar & Style UI (Keeps Sidebar Safe)
+# CSS: Hide GitHub, but KEEP the Sidebar Unhide Arrow
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* Hide ONLY the top-right toolbar (Fork, GitHub, 3-dots) */
-    header [data-testid="stToolbar"] {
-        display: none !important;
+    /* 1. Hide the top right GitHub/Fork icons */
+    .stApp [data-testid="stToolbar"] {
+        visibility: hidden;
     }
     
-    /* Hide the Main Menu */
+    /* 2. Force the sidebar toggle arrow to stay visible */
+    button[kind="header"] {
+        visibility: visible !important;
+    }
+    [data-testid="stSidebarCollapsedControl"] {
+        visibility: visible !important;
+        display: flex !important;
+    }
+
+    /* 3. Hide Main Menu & Footer */
     #MainMenu {visibility: hidden;}
-    
-    /* Hide the footer */
     footer {visibility: hidden;}
 
     /* --- UI ENHANCEMENTS --- */
