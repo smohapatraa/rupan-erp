@@ -13,29 +13,14 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# CSS: Hide GitHub, but KEEP the Sidebar Unhide Arrow
+# SAFE CSS (No hidden headers, just beautiful UI)
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* 1. Hide the top right GitHub/Fork icons */
-    .stApp [data-testid="stToolbar"] {
-        visibility: hidden;
-    }
-    
-    /* 2. Force the sidebar toggle arrow to stay visible */
-    button[kind="header"] {
-        visibility: visible !important;
-    }
-    [data-testid="stSidebarCollapsedControl"] {
-        visibility: visible !important;
-        display: flex !important;
-    }
-
-    /* 3. Hide Main Menu & Footer */
+    /* Hide Main Menu (3 dots) & Footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
-    /* --- UI ENHANCEMENTS --- */
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
         background: rgba(255, 255, 255, 0.9);
