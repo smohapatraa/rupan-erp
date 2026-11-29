@@ -13,14 +13,27 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# SAFE CSS (No hidden headers, just beautiful UI)
+# CSS: Hide GitHub/Share, Keep Sidebar Arrow Visible
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* Hide Main Menu (3 dots) & Footer */
+    /* 1. Completely hide the top-right toolbar (GitHub, Share, Star, Edit) */
+    [data-testid="stToolbar"] {
+        display: none !important;
+    }
+    
+    /* 2. Hide Main Menu (3 dots) & Footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
+    /* 3. CRITICAL: Force the sidebar toggle button to remain visible */
+    [data-testid="stSidebarCollapsedControl"] {
+        display: flex !important;
+        visibility: visible !important;
+        color: #2e7d32 !important; /* Make it match the brand */
+    }
+
+    /* --- UI ENHANCEMENTS --- */
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
         background: rgba(255, 255, 255, 0.9);
@@ -87,8 +100,8 @@ if st.session_state["user"] is None:
         except:
             pass 
             
-        st.markdown("<h1 style='text-align: center; color: #1e5631; font-weight: 800;'>Rupan Renewables</h1>", unsafe_allow_html=True)
-        st.markdown("<p style='text-align: center; color: #64748b; font-size: 1.1em; margin-bottom: 2rem;'>Sustainable Energy Solutions for a Greener Tomorrow</p>", unsafe_allow_html=True)
+        # Removed duplicate text since your logo already has the company name!
+        st.markdown("<p style='text-align: center; color: #64748b; font-size: 1.1em; margin-bottom: 2rem; margin-top: 1rem;'>Sustainable Energy Solutions for a Greener Tomorrow</p>", unsafe_allow_html=True)
         
         with st.container():
             st.markdown('<div class="login-container">', unsafe_allow_html=True)
