@@ -13,10 +13,22 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# SAFE CUSTOM CSS (Styles KPI cards & Tabs - Does NOT hide sidebar)
+# SAFE CSS: Hide Top-Right Toolbar & Style UI (Keeps Sidebar Safe)
 # ------------------------------------------------------------
 st.markdown("""
 <style>
+    /* Hide ONLY the top-right toolbar (Fork, GitHub, 3-dots) */
+    header [data-testid="stToolbar"] {
+        display: none !important;
+    }
+    
+    /* Hide the Main Menu */
+    #MainMenu {visibility: hidden;}
+    
+    /* Hide the footer */
+    footer {visibility: hidden;}
+
+    /* --- UI ENHANCEMENTS --- */
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
         background: rgba(255, 255, 255, 0.9);
