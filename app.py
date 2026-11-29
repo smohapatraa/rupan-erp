@@ -13,20 +13,10 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# 🎨 PREMIUM CUSTOM CSS
+# SAFE CUSTOM CSS (Styles KPI cards & Tabs - Does NOT hide sidebar)
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* Main Background */
-    .stApp {
-        background-color: #f8fafc;
-    }
-    
-    /* Hide Streamlit Branding */
-    #MainMenu {visibility: hidden;}
-    footer {visibility: hidden;}
-    header {visibility: hidden;}
-
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
         background: rgba(255, 255, 255, 0.9);
@@ -46,7 +36,7 @@ st.markdown("""
         color: #1e293b !important;
         font-weight: 700;
     }
-
+    
     /* Style the Tabs */
     .stTabs [data-baseweb="tab-list"] {
         gap: 24px;
@@ -64,14 +54,6 @@ st.markdown("""
         background-color: #ffffff;
         color: #2e7d32 !important;
         border-bottom: 3px solid #2e7d32;
-    }
-
-    /* Dataframe Styling */
-    [data-testid="stDataFrame"] {
-        border-radius: 12px;
-        overflow: hidden;
-        border: 1px solid #e2e8f0;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
     }
 
     /* Login Box Styling */
@@ -101,7 +83,7 @@ if st.session_state["user"] is None:
         except:
             pass 
             
-        
+        st.markdown("<h1 style='text-align: center; color: #1e5631; font-weight: 800;'>Rupan Renewables</h1>", unsafe_allow_html=True)
         st.markdown("<p style='text-align: center; color: #64748b; font-size: 1.1em; margin-bottom: 2rem;'>Sustainable Energy Solutions for a Greener Tomorrow</p>", unsafe_allow_html=True)
         
         with st.container():
@@ -137,7 +119,7 @@ with st.sidebar:
     except:
         pass
         
-    
+    st.markdown("<h3 style='text-align: center; color: #1e5631; font-weight: 700; margin-bottom: 0;'>Rupan Renewables</h3>", unsafe_allow_html=True)
     st.markdown("<p style='text-align: center; color: #64748b; font-size: 0.85em;'>Biomass ERP System</p>", unsafe_allow_html=True)
     st.divider()
     
@@ -171,13 +153,12 @@ if not purchases:
 df = pd.DataFrame(purchases)
 items_df = pd.DataFrame(purchase_items) if purchase_items else pd.DataFrame(columns=["Purchase ID", "Item", "Qty", "Moisture %", "Amount"])
 
-# Clean Data
+# Clean Data safely
 df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
 df["Farm Name"] = df["Farm Name"].astype("string").str.strip()
-df["Total amount"] = pd.to_numeric(df["Total amount"], errors="coerce")
-df["Amount"] = pd.to_numeric(df["Amount"], errors="coerce")
-df["Qty"] = pd.to_numeric(df["Qty"], errors="coerce")
-df["Year"] = pd.to_numeric(df["Year"], errors="coerce")
+df["Total amount"] = pd.to_numeric(df.get("Total amount"), errors="coerce").fillna(0)
+df["Qty"] = pd.to_numeric(df.get("Qty"), errors="coerce").fillna(0)
+df["Year"] = pd.to_numeric(df.get("Year"), errors="coerce")
 df["Month"] = df["Month"].astype("string").str.strip()
 df["Employee Name"] = df.get("Employee Name", "Unknown").fillna("Unknown")
 df["Moisture %"] = pd.to_numeric(df.get("Moisture %"), errors="coerce").fillna(0)
@@ -253,7 +234,7 @@ with k4: st.metric("🏞️ Farms", f"{total_farms}")
 with k5: st.metric("🤝 Suppliers", f"{total_parties}")
 
 # ------------------------------------------------------------
-# 5d. TABS FOR REPORTS (CLEAN UI)
+# 5d. TABS FOR REPORTS
 # ------------------------------------------------------------
 st.markdown("<br>", unsafe_allow_html=True)
 
