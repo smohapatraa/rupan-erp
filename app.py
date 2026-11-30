@@ -13,37 +13,26 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# THE PERMANENT FIX: Hide GitHub, keep Sidebar Arrow 100% safe
+# THE PERMANENT FIX: Hide GitHub, Style the Sidebar
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* 1. Force the header to have a transparent background */
-    header {
-        background: transparent !important;
-    }
-
-    /* 2. Hide ONLY the Share, Star, and GitHub buttons by targeting their inner text/svgs */
-    [data-testid="stToolbar"] [data-testid="stActionButton"] {
+    /* Hide the GitHub, Share, and Edit buttons on the right */
+    [data-testid="stToolbar"] {
         display: none !important;
     }
     
-    /* 3. Target the Streamlit Cloud specific viewer badge (Share/GitHub) */
-    .stApp [data-testid="stToolbar"] > div:first-child {
-        display: none !important;
-    }
-
-    /* 4. CRITICAL: Force the sidebar toggle button to stay visible and clickable */
-    [data-testid="stSidebarCollapsedControl"] {
-        display: flex !important;
-        visibility: visible !important;
-        z-index: 999999 !important;
-    }
-
     /* Hide Main Menu & Footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
-    /* --- UI ENHANCEMENTS --- */
+    /* Style the Sidebar to look custom and premium */
+    [data-testid="stSidebar"] {
+        background-color: #ffffff;
+        border-right: 1px solid #e2e8f0;
+        box-shadow: 4px 0 15px rgba(0,0,0,0.03);
+    }
+
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
         background: rgba(255, 255, 255, 0.9);
