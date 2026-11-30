@@ -13,13 +13,36 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# CLEAN CSS (Safe: Does not touch header, keeps sidebar safe)
+# THE ULTIMATE FIX: Hide Header, Lock Sidebar, Style UI
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* KPI Cards */
+    /* 1. Completely hide the top header (This removes GitHub/Share) */
+    header { display: none !important; }
+    
+    /* 2. Lock the sidebar OPEN so you don't need the missing toggle */
+    [data-testid="stSidebar"] {
+        transform: translateX(0px) !important;
+        min-width: 250px !important;
+        display: block !important;
+        visibility: visible !important;
+    }
+
+    /* 3. Style the Sidebar to look premium */
+    [data-testid="stSidebar"] {
+        background-color: #ffffff;
+        border-right: 1px solid #e2e8f0;
+        box-shadow: 4px 0 15px rgba(0,0,0,0.03);
+    }
+
+    /* Hide Main Menu & Footer */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+
+    /* --- UI ENHANCEMENTS --- */
+    /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
-        background: #ffffff;
+        background: rgba(255, 255, 255, 0.9);
         border: 1px solid #e2e8f0;
         padding: 15px;
         border-radius: 12px;
@@ -32,20 +55,31 @@ st.markdown("""
         font-size: 0.9rem;
         text-transform: uppercase;
     }
+    div[data-testid="metric-container"] div[data-testid="stMetricValue"] {
+        color: #1e293b !important;
+        font-weight: 700;
+    }
     
-    /* Tabs */
-    .stTabs [data-baseweb="tab-list"] { gap: 24px; }
+    /* Style the Tabs */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 24px;
+        background-color: transparent;
+    }
     .stTabs [data-baseweb="tab"] {
         height: 50px;
+        white-space: pre-wrap;
+        background-color: transparent;
+        border-radius: 8px 8px 0px 0px;
         font-weight: 600;
         color: #64748b;
     }
     .stTabs [aria-selected="true"] {
+        background-color: #ffffff;
         color: #2e7d32 !important;
         border-bottom: 3px solid #2e7d32;
     }
-    
-    /* Login Box */
+
+    /* Login Box Styling */
     .login-container {
         background-color: #ffffff;
         padding: 2.5rem;
