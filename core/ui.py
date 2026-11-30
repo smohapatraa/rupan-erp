@@ -3,22 +3,31 @@ import streamlit as st
 def apply_theme():
     st.markdown("""
     <style>
-        /* 1. HIDE THE GITHUB/SHARE ICONS ON ALL PAGES */
-        header { display: none !important; }
-        
-        /* 2. HIDE THE MAIN MENU AND FOOTER */
+        /* 1. TARGET ONLY THE RIGHT-SIDE ICONS (Share/GitHub/Edit) */
+        /* This hides the toolbar container but keeps the header layout intact */
+        [data-testid="stToolbar"] > div:first-child {
+            display: none !important;
+        }
+
+        /* 2. ENSURE THE SIDEBAR TOGGLE ARROW IS VISIBLE AND CLICKABLE */
+        [data-testid="stSidebarCollapsedControl"] {
+            display: flex !important;
+            visibility: visible !important;
+            z-index: 999999 !important;
+        }
+
+        /* 3. HIDE THE MAIN MENU AND FOOTER */
         #MainMenu {visibility: hidden;}
         footer {visibility: hidden;}
 
-        /* 3. SIDEBAR STYLING (Mobile Friendly) */
+        /* 4. SIDEBAR STYLING */
         [data-testid="stSidebar"] {
             background-color: #ffffff;
             border-right: 1px solid #e2e8f0;
             box-shadow: 4px 0 15px rgba(0,0,0,0.03);
-            z-index: 999 !important;
         }
 
-        /* 4. KPI CARDS */
+        /* 5. KPI CARDS */
         div[data-testid="metric-container"] {
             background: #ffffff;
             border: 1px solid #e2e8f0;
@@ -34,7 +43,7 @@ def apply_theme():
             text-transform: uppercase;
         }
         
-        /* 5. LOGIN BOX */
+        /* 6. LOGIN BOX */
         .login-container {
             background-color: #ffffff;
             padding: 2.5rem;
