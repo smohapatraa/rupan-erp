@@ -13,20 +13,28 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# THE PERMANENT FIX: Hide GitHub, Style the Sidebar
+# THE FIX: Hide the top right buttons via text-hiding (Keeps Sidebar 100% Safe)
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* Hide the GitHub, Share, and Edit buttons on the right */
-    [data-testid="stToolbar"] {
-        display: none !important;
+    /* Hide the text of the Share, Star, and GitHub buttons so they become invisible */
+    [data-testid="stToolbar"] button {
+        font-size: 0px !important;
+        color: transparent !important;
+        background: transparent !important;
+        border: none !important;
     }
     
+    /* Hide the SVG icons inside those buttons */
+    [data-testid="stToolbar"] button svg {
+        display: none !important;
+    }
+
     /* Hide Main Menu & Footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
-    /* Style the Sidebar to look custom and premium */
+    /* Ensure the sidebar is always visible */
     [data-testid="stSidebar"] {
         background-color: #ffffff;
         border-right: 1px solid #e2e8f0;
