@@ -13,26 +13,37 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# CSS: Hide GitHub, Protect Sidebar, Add Custom Menu Button styling
+# THE PERMANENT FIX: Hide GitHub, keep Sidebar Arrow 100% safe
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* Hide Share, GitHub, and Edit buttons inside the top toolbar */
-    [data-testid="stToolbar"] > div:first-child {
+    /* 1. Force the header to have a transparent background */
+    header {
+        background: transparent !important;
+    }
+
+    /* 2. Hide ONLY the Share, Star, and GitHub buttons by targeting their inner text/svgs */
+    [data-testid="stToolbar"] [data-testid="stActionButton"] {
         display: none !important;
     }
     
-    /* Ensure the default sidebar toggle is visible if it exists */
+    /* 3. Target the Streamlit Cloud specific viewer badge (Share/GitHub) */
+    .stApp [data-testid="stToolbar"] > div:first-child {
+        display: none !important;
+    }
+
+    /* 4. CRITICAL: Force the sidebar toggle button to stay visible and clickable */
     [data-testid="stSidebarCollapsedControl"] {
         display: flex !important;
         visibility: visible !important;
-        z-index: 9999 !important;
+        z-index: 999999 !important;
     }
 
     /* Hide Main Menu & Footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
+    /* --- UI ENHANCEMENTS --- */
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
         background: rgba(255, 255, 255, 0.9);
@@ -148,16 +159,8 @@ with st.sidebar:
 # ============================================================
 # 5. MAIN DASHBOARD
 # ============================================================
-# Custom fallback button just in case Streamlit hides the arrow
-col1, col2 = st.columns([1, 10])
-with col1:
-    if st.button("☰ Menu"):
-        st.markdown("<script>window.parent.document.querySelector('[data-testid=\"stSidebar\"]').style.transform = 'translateX(0px)';</script>", unsafe_allow_html=True)
-        st.rerun()
-
-with col2:
-    st.title("📊 Dashboard")
-    st.caption(f"Welcome back, **{user.get('Username')}**. Here is your operations summary.")
+st.title("📊 Dashboard")
+st.caption(f"Welcome back, **{user.get('Username')}**. Here is your operations summary.")
 
 @st.cache_data(ttl=300, show_spinner="Loading dashboard…")
 def load_dashboard_data():
