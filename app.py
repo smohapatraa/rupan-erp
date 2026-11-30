@@ -4,7 +4,7 @@ from datetime import date
 from core import auth
 from core import sheets_db
 
-# 1. Page Configuration (Expanded layout, sidebar open)
+# 1. Page Configuration
 st.set_page_config(
     page_title="Rupan Renewables ERP",
     page_icon="🌱",
@@ -13,17 +13,11 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# CLEAN CSS: Keep the native header safe, just style the content
+# CLEAN CSS (Safe: Does not touch header, keeps sidebar safe)
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* 1. Brand the native header with a white background and shadow */
-    header[data-testid="stHeader"] {
-        background-color: #ffffff !important;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.05) !important;
-    }
-
-    /* 2. KPI Cards */
+    /* KPI Cards */
     div[data-testid="metric-container"] {
         background: #ffffff;
         border: 1px solid #e2e8f0;
@@ -38,12 +32,8 @@ st.markdown("""
         font-size: 0.9rem;
         text-transform: uppercase;
     }
-    div[data-testid="metric-container"] div[data-testid="stMetricValue"] {
-        color: #1e293b !important;
-        font-weight: 700;
-    }
-
-    /* 3. Tabs */
+    
+    /* Tabs */
     .stTabs [data-baseweb="tab-list"] { gap: 24px; }
     .stTabs [data-baseweb="tab"] {
         height: 50px;
@@ -55,7 +45,7 @@ st.markdown("""
         border-bottom: 3px solid #2e7d32;
     }
     
-    /* 4. Login Box */
+    /* Login Box */
     .login-container {
         background-color: #ffffff;
         padding: 2.5rem;
