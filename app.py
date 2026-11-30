@@ -3,25 +3,101 @@ import pandas as pd
 from datetime import date
 from core import auth
 from core import sheets_db
-from core import ui
 
-# 1. Page Configuration
+# 1. Page Configuration (NO Sidebar)
 st.set_page_config(
     page_title="Rupan Renewables ERP",
     page_icon="🌱",
     layout="wide",
-    initial_sidebar_state="auto"  # 'auto' helps mobile users
+    initial_sidebar_state="collapsed" # Sidebar permanently hidden
 )
 
-# 2. Apply universal theme (Hides GitHub icons on this page)
-ui.apply_theme()
+# 2. Custom CSS (Premium Styling, No Sidebar, No Icons)
+st.markdown("""
+<style>
+    /* Hide native sidebar and top header completely */
+    [data-testid="stSidebar"] { display: none !important; }
+    header { display: none !important; }
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
 
-# 3. Login Screen
+    /* Spacing for the top of the page */
+    .block-container {
+        padding-top: 2rem !important;
+        padding-bottom: 2rem !important;
+    }
+
+    /* Glassmorphism KPI Cards */
+    div[data-testid="metric-container"] {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        padding: 15px;
+        border-radius: 12px;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        border-left: 5px solid #2e7d32;
+    }
+    div[data-testid="metric-container"] label {
+        color: #64748b !important;
+        font-weight: 600;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+    }
+    
+    /* Style the Tabs */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 24px;
+        background-color: transparent;
+    }
+    .stTabs [data-baseweb="tab"] {
+        height: 50px;
+        white-space: pre-wrap;
+        background-color: transparent;
+        border-radius: 8px 8px 0px 0px;
+        font-weight: 600;
+        color: #64748b;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #ffffff;
+        color: #2e7d32 !important;
+        border-bottom: 3px solid #2e7d32;
+    }
+
+    /* Login Box Styling */
+    .login-container {
+        background-color: #ffffff;
+        padding: 2.5rem;
+        border-radius: 16px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        border-top: 6px solid #2e7d32;
+    }
+    
+    /* Custom Page Link Styling */
+    .stPageLink {
+        background-color: #ffffff;
+        border: 1px solid #e2e8f0;
+        padding: 10px 15px;
+        border-radius: 8px;
+        text-align: center;
+        transition: 0.3s;
+        font-weight: 600;
+        color: #1e293b;
+    }
+    .stPageLink:hover {
+        border-color: #2e7d32;
+        color: #2e7d32;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# 3. Initialize Session State
 if "user" not in st.session_state:
     st.session_state["user"] = None
 
+# 4. Login Screen
 if st.session_state["user"] is None:
     col1, col2, col3 = st.columns([1, 2, 1])
+    
     with col2:
         try:
             logo_col1, logo_col2, logo_col3 = st.columns([1, 2, 1])
@@ -53,30 +129,42 @@ if st.session_state["user"] is None:
                             else:
                                 st.error("Invalid username or password.")
             st.markdown('</div>', unsafe_allow_html=True)
+                            
     st.stop()
 
-# 4. Sidebar Setup
+# 5. Logged-in View
 user = st.session_state["user"]
 
-with st.sidebar:
-    try:
-        st.image("logo.png", use_container_width=True)
-    except:
-        pass
-        
-    st.markdown("<h3 style='text-align: center; color: #1e5631; font-weight: 700; margin-bottom: 0;'>Rupan Renewables</h3>", unsafe_allow_html=True)
-    st.markdown("<p style='text-align: center; color: #64748b; font-size: 0.85em;'>Biomass ERP System</p>", unsafe_allow_html=True)
-    st.divider()
-    
-    st.markdown(f"👤 **{user.get('Username')}**")
-    st.caption(f"Role: {user.get('Role')}")
-    
-    st.divider()
+# Top Navigation Header
+col1, col2 = st.columns([9, 1])
+with col1:
+    st.markdown("<h2 style='margin:0; color: #1e5631;'>🌱 Rupan Renewables ERP</h2>", unsafe_allow_html=True)
+with col2:
     if st.button("🚪 Logout", use_container_width=True):
         auth.logout()
 
+st.markdown("<hr style='margin-top: 0; margin-bottom: 20px;'>", unsafe_allow_html=True)
+
 # ============================================================
-# 5. MAIN DASHBOARD
+# CUSTOM TOP NAVIGATION MENU (Replaces Sidebar)
+# ============================================================
+st.markdown("### 🧭 Quick Navigation")
+nav1, nav2, nav3, nav4, nav5 = st.columns(5)
+with nav1:
+    st.page_link("pages/6_Purchase_Entry.py", label="➕ New Purchase", icon="🛒")
+with nav2:
+    st.page_link("pages/7_Purchase_Register.py", label="📋 Register", icon="📑")
+with nav3:
+    st.page_link("pages/9_Daily_Purchase_Report.py", label="📅 Reports", icon="📊")
+with nav4:
+    st.page_link("pages/1_Party_Master.py", label="🤝 Parties", icon="👥")
+with nav5:
+    st.page_link("pages/2_Item_Master.py", label="📦 Items", icon="🏷️")
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# ============================================================
+# MAIN DASHBOARD
 # ============================================================
 st.title("📊 Dashboard")
 st.caption(f"Welcome back, **{user.get('Username')}**. Here is your operations summary.")
@@ -92,7 +180,7 @@ except Exception as e:
     st.stop()
 
 if not purchases:
-    st.info("No purchases recorded yet. Start by adding a purchase in the sidebar.")
+    st.info("No purchases recorded yet.")
     st.stop()
 
 df = pd.DataFrame(purchases)
@@ -110,7 +198,7 @@ df["Moisture %"] = pd.to_numeric(df.get("Moisture %"), errors="coerce").fillna(0
 df["Transportation Amount"] = pd.to_numeric(df.get("Transportation Amount"), errors="coerce").fillna(0)
 
 # ------------------------------------------------------------
-# 5b. FILTERS
+# FILTERS
 # ------------------------------------------------------------
 with st.container():
     st.markdown("### 🎯 Filters")
@@ -162,7 +250,7 @@ else:
 fdf = df.loc[mask].copy()
 
 # ------------------------------------------------------------
-# 5c. KPI CARDS
+# KPI CARDS
 # ------------------------------------------------------------
 st.markdown("---")
 k1, k2, k3, k4, k5 = st.columns(5)
@@ -179,7 +267,7 @@ with k4: st.metric("🏞️ Farms", f"{total_farms}")
 with k5: st.metric("🤝 Suppliers", f"{total_parties}")
 
 # ------------------------------------------------------------
-# 5d. TABS FOR REPORTS
+# TABS FOR REPORTS
 # ------------------------------------------------------------
 st.markdown("<br>", unsafe_allow_html=True)
 
@@ -278,7 +366,7 @@ with tab3:
             st.info("No specific item data found.")
 
 # ------------------------------------------------------------
-# 5e. RECENT PURCHASES (At bottom)
+# RECENT PURCHASES
 # ------------------------------------------------------------
 st.markdown("---")
 st.markdown("#### 🕒 Recent Purchases")
