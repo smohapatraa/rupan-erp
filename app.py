@@ -13,33 +13,13 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# THE FIX: Hide the top right buttons via text-hiding (Keeps Sidebar 100% Safe)
+# SAFE CSS (No hiding header, just beautiful UI)
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* Hide the text of the Share, Star, and GitHub buttons so they become invisible */
-    [data-testid="stToolbar"] button {
-        font-size: 0px !important;
-        color: transparent !important;
-        background: transparent !important;
-        border: none !important;
-    }
-    
-    /* Hide the SVG icons inside those buttons */
-    [data-testid="stToolbar"] button svg {
-        display: none !important;
-    }
-
     /* Hide Main Menu & Footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
-
-    /* Ensure the sidebar is always visible */
-    [data-testid="stSidebar"] {
-        background-color: #ffffff;
-        border-right: 1px solid #e2e8f0;
-        box-shadow: 4px 0 15px rgba(0,0,0,0.03);
-    }
 
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
@@ -156,8 +136,19 @@ with st.sidebar:
 # ============================================================
 # 5. MAIN DASHBOARD
 # ============================================================
-st.title("📊 Dashboard")
-st.caption(f"Welcome back, **{user.get('Username')}**. Here is your operations summary.")
+# The custom menu button for safety
+mcol1, mcol2 = st.columns([1, 12])
+with mcol1:
+    with st.popover("☰ Menu"):
+        st.write("Navigation")
+        st.page_link("app.py", label="Dashboard", icon="📊")
+        st.page_link("pages/1_Party_Master.py", label="Party Master", icon="🤝")
+        st.page_link("pages/2_Item_Master.py", label="Item Master", icon="📦")
+        # (Add your other page links here)
+
+with mcol2:
+    st.title("📊 Dashboard")
+    st.caption(f"Welcome back, **{user.get('Username')}**. Here is your operations summary.")
 
 @st.cache_data(ttl=300, show_spinner="Loading dashboard…")
 def load_dashboard_data():
