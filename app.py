@@ -17,13 +17,13 @@ st.set_page_config(
 # ------------------------------------------------------------
 st.markdown("""
 <style>
-    /* 1. Make the header background transparent so it doesn't look like a white bar */
+    /* 1. Make the header background transparent */
     header {
         background-color: transparent !important;
     }
 
     /* 2. Target the top right corner where Share/GitHub live */
-    /* By setting width to 0, we hide the buttons but keep the container intact */
+    /* By setting width to 0, we hide the buttons but keep the layout intact */
     [data-testid="stToolbar"] > div:first-child {
         width: 0px !important;
         overflow: hidden !important;
@@ -157,20 +157,12 @@ with st.sidebar:
 # ============================================================
 # 5. MAIN DASHBOARD
 # ============================================================
-# Fallback menu button (just in case)
+# Fallback menu button (Removed page_links to prevent errors)
 mcol1, mcol2 = st.columns([1, 11])
 with mcol1:
     with st.popover("☰ Menu"):
-        st.write("Navigation")
-        st.page_link("app.py", label="Dashboard", icon="📊")
-        st.page_link("pages/1_Party_Master.py", label="Party Master", icon="🤝")
-        st.page_link("pages/2_Item_Master.py", label="Item Master", icon="📦")
-        st.page_link("pages/3_Transporter_Master.py", label="Transporter", icon="🚚")
-        st.page_link("pages/4_Employee_Master.py", label="Employee", icon="👷")
-        st.page_link("pages/5_Farm_Master.py", label="Farm", icon="🏞️")
-        st.page_link("pages/6_Purchase_Entry.py", label="Purchase Entry", icon="🧾")
-        st.page_link("pages/7_Purchase_Register.py", label="Purchase Register", icon="📋")
-        st.page_link("pages/8_Daily_Purchase_Report.py", label="Daily Report", icon="📅")
+        st.write("Use the sidebar to navigate to:")
+        st.markdown("- **Party Master**\n- **Item Master**\n- **Purchase Entry**\n- **Daily Report**\n\n*(If the sidebar is hidden, click the `>` arrow at the top left)*")
 
 with mcol2:
     st.title("📊 Dashboard")
