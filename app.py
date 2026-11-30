@@ -3,101 +3,25 @@ import pandas as pd
 from datetime import date
 from core import auth
 from core import sheets_db
+from core import ui
 
 # 1. Page Configuration
 st.set_page_config(
     page_title="Rupan Renewables ERP",
     page_icon="🌱",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="auto"  # 'auto' helps mobile users
 )
 
-# ------------------------------------------------------------
-# THE ULTIMATE FIX: Hide Header, Lock Sidebar, Style UI
-# ------------------------------------------------------------
-st.markdown("""
-<style>
-    /* 1. Completely hide the top header (This removes GitHub/Share) */
-    header { display: none !important; }
-    
-    /* 2. Lock the sidebar OPEN so you don't need the missing toggle */
-    [data-testid="stSidebar"] {
-        transform: translateX(0px) !important;
-        min-width: 250px !important;
-        display: block !important;
-        visibility: visible !important;
-    }
+# 2. Apply universal theme (Hides GitHub icons on this page)
+ui.apply_theme()
 
-    /* 3. Style the Sidebar to look premium */
-    [data-testid="stSidebar"] {
-        background-color: #ffffff;
-        border-right: 1px solid #e2e8f0;
-        box-shadow: 4px 0 15px rgba(0,0,0,0.03);
-    }
-
-    /* Hide Main Menu & Footer */
-    #MainMenu {visibility: hidden;}
-    footer {visibility: hidden;}
-
-    /* --- UI ENHANCEMENTS --- */
-    /* Glassmorphism KPI Cards */
-    div[data-testid="metric-container"] {
-        background: rgba(255, 255, 255, 0.9);
-        border: 1px solid #e2e8f0;
-        padding: 15px;
-        border-radius: 12px;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-        border-left: 5px solid #2e7d32;
-    }
-    div[data-testid="metric-container"] label {
-        color: #64748b !important;
-        font-weight: 600;
-        font-size: 0.9rem;
-        text-transform: uppercase;
-    }
-    div[data-testid="metric-container"] div[data-testid="stMetricValue"] {
-        color: #1e293b !important;
-        font-weight: 700;
-    }
-    
-    /* Style the Tabs */
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 24px;
-        background-color: transparent;
-    }
-    .stTabs [data-baseweb="tab"] {
-        height: 50px;
-        white-space: pre-wrap;
-        background-color: transparent;
-        border-radius: 8px 8px 0px 0px;
-        font-weight: 600;
-        color: #64748b;
-    }
-    .stTabs [aria-selected="true"] {
-        background-color: #ffffff;
-        color: #2e7d32 !important;
-        border-bottom: 3px solid #2e7d32;
-    }
-
-    /* Login Box Styling */
-    .login-container {
-        background-color: #ffffff;
-        padding: 2.5rem;
-        border-radius: 16px;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.1);
-        border-top: 6px solid #2e7d32;
-    }
-</style>
-""", unsafe_allow_html=True)
-
-# 2. Initialize Session State
+# 3. Login Screen
 if "user" not in st.session_state:
     st.session_state["user"] = None
 
-# 3. Login Screen
 if st.session_state["user"] is None:
     col1, col2, col3 = st.columns([1, 2, 1])
-    
     with col2:
         try:
             logo_col1, logo_col2, logo_col3 = st.columns([1, 2, 1])
@@ -129,7 +53,6 @@ if st.session_state["user"] is None:
                             else:
                                 st.error("Invalid username or password.")
             st.markdown('</div>', unsafe_allow_html=True)
-                            
     st.stop()
 
 # 4. Sidebar Setup
