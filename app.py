@@ -13,14 +13,35 @@ st.set_page_config(
 )
 
 # ------------------------------------------------------------
-# SAFE CSS (No hiding header, just beautiful UI)
+# THE FINAL FIX: Hide top right icons, keep Sidebar 100% safe
 # ------------------------------------------------------------
 st.markdown("""
 <style>
+    /* 1. Make the header background transparent so it doesn't look like a white bar */
+    header {
+        background-color: transparent !important;
+    }
+
+    /* 2. Target the top right corner where Share/GitHub live */
+    /* By setting width to 0, we hide the buttons but keep the container intact */
+    [data-testid="stToolbar"] > div:first-child {
+        width: 0px !important;
+        overflow: hidden !important;
+        opacity: 0 !important;
+    }
+
+    /* 3. Ensure the sidebar toggle is NEVER hidden */
+    [data-testid="stSidebarCollapsedControl"] {
+        display: flex !important;
+        visibility: visible !important;
+        z-index: 999999 !important;
+    }
+
     /* Hide Main Menu & Footer */
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
+    /* --- UI ENHANCEMENTS --- */
     /* Glassmorphism KPI Cards */
     div[data-testid="metric-container"] {
         background: rgba(255, 255, 255, 0.9);
@@ -136,15 +157,20 @@ with st.sidebar:
 # ============================================================
 # 5. MAIN DASHBOARD
 # ============================================================
-# The custom menu button for safety
-mcol1, mcol2 = st.columns([1, 12])
+# Fallback menu button (just in case)
+mcol1, mcol2 = st.columns([1, 11])
 with mcol1:
     with st.popover("☰ Menu"):
         st.write("Navigation")
         st.page_link("app.py", label="Dashboard", icon="📊")
         st.page_link("pages/1_Party_Master.py", label="Party Master", icon="🤝")
         st.page_link("pages/2_Item_Master.py", label="Item Master", icon="📦")
-        # (Add your other page links here)
+        st.page_link("pages/3_Transporter_Master.py", label="Transporter", icon="🚚")
+        st.page_link("pages/4_Employee_Master.py", label="Employee", icon="👷")
+        st.page_link("pages/5_Farm_Master.py", label="Farm", icon="🏞️")
+        st.page_link("pages/6_Purchase_Entry.py", label="Purchase Entry", icon="🧾")
+        st.page_link("pages/7_Purchase_Register.py", label="Purchase Register", icon="📋")
+        st.page_link("pages/8_Daily_Purchase_Report.py", label="Daily Report", icon="📅")
 
 with mcol2:
     st.title("📊 Dashboard")
