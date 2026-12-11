@@ -212,31 +212,33 @@ pivot["Amount (₹)"] = [float(amount_by_invoice.get(pid, 0.0) or 0.0) for pid i
 # Add S.No
 pivot.insert(0, "S.No", range(1, len(pivot) + 1))
 
-# Totals row
+# Totals row (Using None instead of "" to prevent formatting errors)
 total_row = {
-    "S.No": "",
-    "Purchase ID": "",
+    "S.No": None,
+    "Purchase ID": None,
     "Invoice no": "TOTAL",
-    "Party name": "",
-    "Moisture %": "",
+    "Party name": None,
+    "Moisture %": None,
 }
 for c in pivot.columns:
     if c in ["S.No", "Purchase ID", "Invoice no", "Party name", "Moisture %"]:
         continue
     total_row[c] = float(pivot[c].sum())
+
 pivot = pd.concat([pivot, pd.DataFrame([total_row])], ignore_index=True)
 
-# Format display
-fmt = {"Moisture %": "{:,.2f}"}
-for c in pivot.columns:
-    if c.endswith("(Kgs)") or c.endswith("(₹)"):
-        fmt[c] = "{:,.2f}"
-
+# Format display safely
 pivot_disp = pivot.copy()
 for c in pivot_disp.columns:
-    if c in ("S.No", "Party name", "Invoice no", "Purchase ID", "Moisture %"):
+    if c in ("S.No", "Party name", "Invoice no", "Purchase ID"):
         continue
+    # Force everything else to numeric, including Moisture %
     pivot_disp[c] = pd.to_numeric(pivot_disp[c], errors="coerce")
+
+fmt = {}
+for c in pivot_disp.columns:
+    if c in ("Moisture %", "Total (Kgs)", "Amount (₹)") or c.endswith("(Kgs)"):
+        fmt[c] = "{:,.2f}"
 
 st.dataframe(
     pivot_disp.style.format(fmt, na_rep=""),
