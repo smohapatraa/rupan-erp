@@ -81,6 +81,7 @@ def explode_purchases(purch: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for _, p in purch.iterrows():
         pid = str(p["Purchase ID"]).strip()
+        inv_no = str(p.get("Invoice no", "") or "").strip()
         header_item = str(p.get("Item", "") or "").strip()
 
         if pid in linked_ids:
@@ -88,6 +89,7 @@ def explode_purchases(purch: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
             for _, li in sub.iterrows():
                 rows.append({
                     "Purchase ID": pid,
+                    "Invoice no": inv_no,
                     "Date": p["Date"],
                     "Farm Name": p.get("Farm Name", ""),
                     "Party name": p.get("Party name", ""),
@@ -100,13 +102,14 @@ def explode_purchases(purch: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
             if header_item and header_item.lower() not in ("", "multiple items"):
                 rows.append({
                     "Purchase ID": pid,
+                    "Invoice no": inv_no,
                     "Date": p["Date"],
                     "Farm Name": p.get("Farm Name", ""),
                     "Party name": p.get("Party name", ""),
                     "Item": header_item,
                     "Qty": pd.to_numeric(p.get("Qty"), errors="coerce"),
                     "Moisture %": pd.to_numeric(p.get("Moisture %"), errors="coerce"),
-                    "Amount": pd.to_numeric(p.get("Amount"), errors="coerce"),
+                    "Amount": pd.to_numeric(p.get("Total amount"), errors="coerce"),
                 })
 
     return pd.DataFrame(rows)
@@ -152,7 +155,6 @@ total_amt = float(day_df["Amount"].sum())
 summary_rows.append({"Item": "TOTAL", "Qty (Kgs)": total_qty, "Amount (₹)": total_amt})
 summary_df = pd.DataFrame(summary_rows)
 
-# --- SAFE DISPLAY: coerce "" -> NaN so na_rep handles it ---
 summary_disp = summary_df.copy()
 for c in ["Qty (Kgs)", "Amount (₹)"]:
     summary_disp[c] = pd.to_numeric(summary_disp[c], errors="coerce")
@@ -164,13 +166,14 @@ st.dataframe(
 )
 
 # ------------------------------------------------------------
-# 6. PURCHASE LIST (dynamic item columns)
+# 6. PURCHASE LIST (Dynamic item columns, ONE ROW PER INVOICE)
 # ------------------------------------------------------------
 st.subheader("📋 List of Purchases")
 
+# Group by Purchase ID, Invoice No, and Party Name so every invoice gets its own row
 pivot = (
     day_df.pivot_table(
-        index="Party name",
+        index=["Purchase ID", "Invoice no", "Party name"],
         columns="Item",
         values="Qty",
         aggfunc="sum",
@@ -178,8 +181,8 @@ pivot = (
     ).reset_index()
 )
 
-item_cols = sorted([c for c in pivot.columns if c != "Party name"])
-pivot = pivot[["Party name"] + item_cols]
+item_cols = sorted([c for c in pivot.columns if c not in ["Purchase ID", "Invoice no", "Party name"]])
+pivot = pivot[["Purchase ID", "Invoice no", "Party name"] + item_cols]
 
 def weighted_moisture(g: pd.DataFrame) -> float:
     q = g["Qty"].fillna(0)
@@ -187,34 +190,51 @@ def weighted_moisture(g: pd.DataFrame) -> float:
     tq = q.sum()
     return float((q * m).sum() / tq) if tq > 0 else 0.0
 
-moisture_by_party = (
-    day_df.groupby("Party name", dropna=False).apply(weighted_moisture).to_dict()
+# Calculate moisture and totals per invoice
+moisture_by_invoice = (
+    day_df.groupby("Purchase ID").apply(weighted_moisture).to_dict()
 )
-total_qty_by_party = day_df.groupby("Party name", dropna=False)["Qty"].sum().to_dict()
-amount_by_party = day_df.groupby("Party name", dropna=False)["Amount"].sum().to_dict()
 
+total_qty_by_invoice = day_df.groupby("Purchase ID")["Qty"].sum().to_dict()
+amount_by_invoice = day_df.groupby("Purchase ID")["Amount"].sum().to_dict()
+
+# Rename item columns to "Item (Kgs)"
 rename = {c: f"{c} (Kgs)" for c in item_cols}
 pivot = pivot.rename(columns=rename)
 
-pivot.insert(1, "Moisture %", [round(moisture_by_party.get(p, 0.0), 2) for p in pivot["Party name"]])
-pivot["Total (Kgs)"] = [float(total_qty_by_party.get(p, 0.0) or 0.0) for p in pivot["Party name"]]
-pivot["Amount (₹)"] = [float(amount_by_party.get(p, 0.0) or 0.0) for p in pivot["Party name"]]
+# Add Moisture %
+pivot.insert(3, "Moisture %", [round(moisture_by_invoice.get(pid, 0.0), 2) for pid in pivot["Purchase ID"]])
+
+# Add Total Qty and Amount
+pivot["Total (Kgs)"] = [float(total_qty_by_invoice.get(pid, 0.0) or 0.0) for pid in pivot["Purchase ID"]]
+pivot["Amount (₹)"] = [float(amount_by_invoice.get(pid, 0.0) or 0.0) for pid in pivot["Purchase ID"]]
+
+# Add S.No
 pivot.insert(0, "S.No", range(1, len(pivot) + 1))
 
-total_row = {"S.No": "", "Party name": "TOTAL", "Moisture %": ""}
-for c in [c for c in pivot.columns if c not in ("S.No", "Party name", "Moisture %")]:
+# Totals row
+total_row = {
+    "S.No": "",
+    "Purchase ID": "",
+    "Invoice no": "TOTAL",
+    "Party name": "",
+    "Moisture %": "",
+}
+for c in pivot.columns:
+    if c in ["S.No", "Purchase ID", "Invoice no", "Party name", "Moisture %"]:
+        continue
     total_row[c] = float(pivot[c].sum())
 pivot = pd.concat([pivot, pd.DataFrame([total_row])], ignore_index=True)
 
+# Format display
 fmt = {"Moisture %": "{:,.2f}"}
 for c in pivot.columns:
     if c.endswith("(Kgs)") or c.endswith("(₹)"):
         fmt[c] = "{:,.2f}"
 
-# --- SAFE DISPLAY: coerce numeric columns; leave S.No & Party name as-is ---
 pivot_disp = pivot.copy()
 for c in pivot_disp.columns:
-    if c in ("S.No", "Party name"):
+    if c in ("S.No", "Party name", "Invoice no", "Purchase ID", "Moisture %"):
         continue
     pivot_disp[c] = pd.to_numeric(pivot_disp[c], errors="coerce")
 
@@ -226,8 +246,6 @@ st.dataframe(
 
 # ------------------------------------------------------------
 # 7. PDF BUILDER
-#    - All columns always fit on ONE page width (auto-shrink font/width)
-#    - Rows paginate to extra pages if needed (header repeats)
 # ------------------------------------------------------------
 farm_label = "All Farms" if selected_farm == "All" else selected_farm
 
@@ -240,13 +258,8 @@ def build_pdf() -> bytes:
     printable_w = page_w - 2 * margin_lr
 
     doc = SimpleDocTemplate(
-        buf,
-        pagesize=page,
-        leftMargin=margin_lr,
-        rightMargin=margin_lr,
-        topMargin=margin_tb,
-        bottomMargin=margin_tb,
-        title=f"Daily Purchase {report_date}",
+        buf, pagesize=page, leftMargin=margin_lr, rightMargin=margin_lr,
+        topMargin=margin_tb, bottomMargin=margin_tb, title=f"Daily Purchase {report_date}",
     )
 
     styles = getSampleStyleSheet()
@@ -257,7 +270,7 @@ def build_pdf() -> bytes:
 
     story = []
 
-    # --- Header block ---
+    # Header
     story.append(Paragraph("Rupan Renewables", h_company))
     story.append(Paragraph(f"Farm: <b>{farm_label}</b>", h_sub))
     story.append(Paragraph("Address: Kharupetia, Assam", h_sub))
@@ -265,7 +278,7 @@ def build_pdf() -> bytes:
     story.append(Paragraph(f"Dated: <b>{report_date.strftime('%d/%m/%Y')}</b>", h_sub))
     story.append(Spacer(1, 6))
 
-    # --- Item Summary table ---
+    # Item Summary
     story.append(Paragraph("Item Summary", h_section))
     sum_data = [["Item", "Qty (Kgs)", "Unit", "Amount (Rs)"]]
     for _, r in summary_df.iterrows():
@@ -295,61 +308,50 @@ def build_pdf() -> bytes:
     story.append(Paragraph(f"<b>Purchase Amount:</b> Rs {total_amt:,.2f}", h_small))
     story.append(Spacer(1, 10))
 
-    # --- List of Purchases (dynamic cols, auto-fit to ONE page width) ---
+    # Purchase List
     story.append(Paragraph("List of Purchases", h_section))
-
     headers = list(pivot.columns)
     ncols = len(headers)
 
-    if ncols <= 6:      base_fs = 8.5
-    elif ncols <= 8:    base_fs = 8.0
+    if ncols <= 8:      base_fs = 8.5
     elif ncols <= 10:   base_fs = 7.5
     elif ncols <= 13:   base_fs = 6.8
     elif ncols <= 16:   base_fs = 6.2
-    elif ncols <= 20:   base_fs = 5.6
-    else:               base_fs = 5.0
+    else:               base_fs = 5.5
 
     header_fs = min(base_fs + 0.5, 9)
 
     weights = []
     for h in headers:
-        if h == "S.No":              weights.append(0.5)
-        elif h == "Party name":      weights.append(2.4)
-        elif h == "Moisture %":      weights.append(0.9)
-        elif h == "Total (Kgs)":     weights.append(1.3)
-        elif h == "Amount (₹)":      weights.append(1.4)
+        if h == "S.No":              weights.append(0.4)
+        elif h == "Purchase ID":     weights.append(1.2)
+        elif h == "Invoice no":      weights.append(1.2)
+        elif h == "Party name":      weights.append(2.2)
+        elif h == "Moisture %":      weights.append(0.8)
+        elif h == "Total (Kgs)":     weights.append(1.2)
+        elif h == "Amount (₹)":      weights.append(1.3)
         else:                        weights.append(1.0)
 
     total_w = sum(weights)
     col_widths = [printable_w * w / total_w for w in weights]
 
-    cell_style = ParagraphStyle(
-        "cell", fontSize=base_fs, leading=base_fs + 1.5, wordWrap="CJK"
-    )
+    cell_style = ParagraphStyle("cell", fontSize=base_fs, leading=base_fs + 1.5, wordWrap="CJK")
 
     data = [headers]
     for _, r in pivot.iterrows():
         row = []
         for h in headers:
             v = r[h]
-            if h == "S.No":
-                row.append(str(v) if pd.notna(v) and str(v) != "" else "")
+            if h in ["S.No", "Purchase ID", "Invoice no"]:
+                row.append(str(v) if pd.notna(v) else "")
             elif h == "Party name":
                 txt = str(v) if pd.notna(v) else ""
                 row.append(Paragraph(txt, cell_style))
-            elif h == "Moisture %":
-                row.append(f"{float(v):,.2f}" if pd.notna(v) and str(v) != "" else "")
             else:
                 row.append(f"{float(v):,.2f}" if pd.notna(v) and str(v) != "" else "")
         data.append(row)
 
-    tbl = Table(
-        data,
-        colWidths=col_widths,
-        repeatRows=1,
-        hAlign="LEFT",
-    )
-
+    tbl = Table(data, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
     style = [
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EEF7")),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
@@ -362,15 +364,15 @@ def build_pdf() -> bytes:
         ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
         ("ALIGN", (0, 1), (0, -1), "CENTER"),
-        ("ALIGN", (1, 1), (1, -1), "LEFT"),
-        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
+        ("ALIGN", (4, 1), (4, -1), "RIGHT"),
+        ("ALIGN", (5, 1), (-1, -1), "RIGHT"),
         ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
         ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F4F4F4")),
     ]
     tbl.setStyle(TableStyle(style))
     story.append(tbl)
 
-    # --- Signatures ---
+    # Signatures
     story.append(Spacer(1, 20))
     sig_data = [["Prepared By:", "Verified By:", "Approved By:"]]
     sig_tbl = Table(sig_data, colWidths=[printable_w / 3] * 3, hAlign="LEFT")
@@ -383,7 +385,6 @@ def build_pdf() -> bytes:
 
     doc.build(story)
     return buf.getvalue()
-
 
 # ------------------------------------------------------------
 # 8. DOWNLOAD BUTTONS
