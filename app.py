@@ -309,9 +309,11 @@ with tab2:
     if emp_rows:
         emp_df = pd.DataFrame(emp_rows).sort_values("Qty (MT)", ascending=False)
         st.dataframe(
-            emp_df.style.background_gradient(subset=["Moisture %"], cmap="Reds")
-                       .background_gradient(subset=["Dry Cost/kg"], cmap="Greens_r")
-                       .format({"Qty (MT)": "{:,.2f}", "Moisture %": "{:.2f}%", "Base Cost/kg": "₹{:.2f}", "Freight/kg": "₹{:.2f}", "Total Cost/kg": "₹{:.2f}", "Dry Cost/kg": "₹{:.2f}"}),
+            emp_df.style.format({
+                "Qty (MT)": "{:,.2f}", "Moisture %": "{:.2f}%", 
+                "Base Cost/kg": "₹{:.2f}", "Freight/kg": "₹{:.2f}", 
+                "Total Cost/kg": "₹{:.2f}", "Dry Cost/kg": "₹{:.2f}"
+            }),
             use_container_width=True, hide_index=True, height=400
         )
 
@@ -351,8 +353,11 @@ with tab3:
     if supp_rows:
         supp_df = pd.DataFrame(supp_rows).sort_values("Dry Cost/kg", ascending=False)
         st.dataframe(
-            supp_df.style.background_gradient(subset=["Dry Cost/kg"], cmap="Reds")
-                       .format({"Qty (MT)": "{:,.2f}", "Moisture %": "{:.2f}%", "Purchase/kg": "₹{:.2f}", "Freight/kg": "₹{:.2f}", "Other/kg": "₹{:.2f}", "Total Cost/kg": "₹{:.2f}", "Dry Cost/kg": "₹{:.2f}"}),
+            supp_df.style.format({
+                "Qty (MT)": "{:,.2f}", "Moisture %": "{:.2f}%", 
+                "Purchase/kg": "₹{:.2f}", "Freight/kg": "₹{:.2f}", "Other/kg": "₹{:.2f}", 
+                "Total Cost/kg": "₹{:.2f}", "Dry Cost/kg": "₹{:.2f}"
+            }),
             use_container_width=True, hide_index=True, height=400
         )
 
