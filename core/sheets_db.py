@@ -10,6 +10,7 @@ from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
 from googleapiclient.errors import HttpError
+from openpyxl.utils import get_column_letter  # <--- ADDED THIS FOR COLUMN MAPPING
 
 SCHEMA: dict[str, list[str]] = {
     "users": ["User ID", "Username", "Password Hash", "Role", "Active", "Created At"],
@@ -117,7 +118,6 @@ def insert_row(tab: str, data: dict[str, Any], user_id: Optional[str] = None, sk
     sheet_id = _get_sheet_id()
     headers = get_worksheet_headers(tab)
 
-    # --- FIX: only strip THIS tab's own ID column, not every ID column ---
     own_id_col = ID_SPEC[tab][1] if tab in ID_SPEC else None
     payload = {
         k: v for k, v in data.items()
@@ -178,7 +178,6 @@ def update_row(tab: str, record_id: str, patch: dict[str, Any], user_id: Optiona
 
     if not row_num: raise KeyError(f"Record {record_id} not found.")
 
-    # --- FIX: only protect THIS tab's own ID column ---
     own_id_col = ID_SPEC[tab][1] if tab in ID_SPEC else None
     clean_patch = {
         k: v for k, v in patch.items()
@@ -191,8 +190,10 @@ def update_row(tab: str, record_id: str, patch: dict[str, Any], user_id: Optiona
 
     for k, v in clean_patch.items():
         col_idx = headers.index(k)
-        col_letter = chr(65 + col_idx)
+        # --- THE FIX: Use openpyxl to correctly calculate AA, AB, AC instead of [ \ ] ---
+        col_letter = get_column_letter(col_idx + 1)  
         cell_range = f"{tab}!{col_letter}{row_num}"
+        
         val = json.dumps(v) if isinstance(v, (dict, list)) else v
         body = {'values': [[val]]}
         service.spreadsheets().values().update(
