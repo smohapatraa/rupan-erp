@@ -9,3 +9,4 @@ bcrypt
 tenacity==9.0.0
 openpyxl
 reportlab
+plotly
