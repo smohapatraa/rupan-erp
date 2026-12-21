@@ -8,7 +8,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
 )
 
 from core import sheets_db
@@ -68,7 +68,55 @@ with f2:
     selected_farm = st.selectbox("Farm", ["All"] + farm_vals)
 
 # ------------------------------------------------------------
-# 3. EXPLODE INTO (purchase × item) LONG FORM
+# 3. FILTER HEADER PURCHASES (one row per invoice) — used for Transport
+# ------------------------------------------------------------
+hdr_mask = purch_df["Date"].dt.date == report_date
+if selected_farm != "All":
+    hdr_mask &= purch_df["Farm Name"] == selected_farm
+
+day_purch_df = purch_df.loc[hdr_mask].copy()
+
+if day_purch_df.empty:
+    st.warning(f"No purchases found for {report_date} / farm = {selected_farm}.")
+    st.stop()
+
+# Clean transport columns
+day_purch_df["Party name"] = day_purch_df.get("Party name", "").fillna("").astype(str).str.strip()
+day_purch_df["Transporter Name"] = day_purch_df.get("Transporter Name", "").replace({"None": ""}).fillna("").astype(str).str.strip()
+day_purch_df["Vehicle No"] = day_purch_df.get("Vehicle No", "").fillna("").astype(str).str.strip()
+day_purch_df["Transport Type"] = day_purch_df.get("Transport Type", "").fillna("").astype(str).str.strip()
+day_purch_df["Transportation Amount"] = pd.to_numeric(day_purch_df.get("Transportation Amount"), errors="coerce").fillna(0)
+day_purch_df["Km covered"] = pd.to_numeric(day_purch_df.get("Km covered"), errors="coerce").fillna(0)
+
+# Build Transportation dataframe
+transport_df = day_purch_df[[
+    "Purchase ID", "Invoice no", "Party name", "Transporter Name",
+    "Vehicle No", "Transport Type", "Km covered", "Transportation Amount"
+]].copy().sort_values(["Transporter Name", "Party name"])
+
+transport_df.insert(0, "S.No", range(1, len(transport_df) + 1))
+
+# Totals row for transport
+t_total_amount = float(transport_df["Transportation Amount"].sum())
+t_total_km = float(transport_df["Km covered"].sum())
+
+transport_disp = pd.concat([
+    transport_df,
+    pd.DataFrame([{
+        "S.No": "",
+        "Purchase ID": "",
+        "Invoice no": "TOTAL",
+        "Party name": "",
+        "Transporter Name": "",
+        "Vehicle No": "",
+        "Transport Type": "",
+        "Km covered": t_total_km,
+        "Transportation Amount": t_total_amount
+    }])
+], ignore_index=True)
+
+# ------------------------------------------------------------
+# 4. EXPLODE PURCHASES FOR ITEM REPORT
 # ------------------------------------------------------------
 def explode_purchases(purch: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
     items = items.copy()
@@ -115,24 +163,13 @@ def explode_purchases(purch: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-long_df = explode_purchases(purch_df, items_df)
+long_df = explode_purchases(day_purch_df, items_df)
 
 if long_df.empty:
     st.warning("No item data available.")
     st.stop()
 
-# ------------------------------------------------------------
-# 4. APPLY FILTERS
-# ------------------------------------------------------------
-mask = long_df["Date"].dt.date == report_date
-if selected_farm != "All":
-    mask &= long_df["Farm Name"] == selected_farm
-
-day_df = long_df.loc[mask].copy()
-
-if day_df.empty:
-    st.warning(f"No purchases found for {report_date} / farm = {selected_farm}.")
-    st.stop()
+day_df = long_df.copy()
 
 # ------------------------------------------------------------
 # 5. ITEM SUMMARY
@@ -166,11 +203,10 @@ st.dataframe(
 )
 
 # ------------------------------------------------------------
-# 6. PURCHASE LIST (Dynamic item columns, ONE ROW PER INVOICE)
+# 6. PURCHASE LIST (One row per invoice)
 # ------------------------------------------------------------
 st.subheader("📋 List of Purchases")
 
-# Group by Purchase ID, Invoice No, and Party Name so every invoice gets its own row
 pivot = (
     day_df.pivot_table(
         index=["Purchase ID", "Invoice no", "Party name"],
@@ -190,29 +226,18 @@ def weighted_moisture(g: pd.DataFrame) -> float:
     tq = q.sum()
     return float((q * m).sum() / tq) if tq > 0 else 0.0
 
-# Calculate moisture and totals per invoice
-moisture_by_invoice = (
-    day_df.groupby("Purchase ID").apply(weighted_moisture).to_dict()
-)
-
+moisture_by_invoice = day_df.groupby("Purchase ID").apply(weighted_moisture).to_dict()
 total_qty_by_invoice = day_df.groupby("Purchase ID")["Qty"].sum().to_dict()
 amount_by_invoice = day_df.groupby("Purchase ID")["Amount"].sum().to_dict()
 
-# Rename item columns to "Item (Kgs)"
 rename = {c: f"{c} (Kgs)" for c in item_cols}
 pivot = pivot.rename(columns=rename)
 
-# Add Moisture %
 pivot.insert(3, "Moisture %", [round(moisture_by_invoice.get(pid, 0.0), 2) for pid in pivot["Purchase ID"]])
-
-# Add Total Qty and Amount
 pivot["Total (Kgs)"] = [float(total_qty_by_invoice.get(pid, 0.0) or 0.0) for pid in pivot["Purchase ID"]]
 pivot["Amount (₹)"] = [float(amount_by_invoice.get(pid, 0.0) or 0.0) for pid in pivot["Purchase ID"]]
-
-# Add S.No
 pivot.insert(0, "S.No", range(1, len(pivot) + 1))
 
-# Totals row (Using None instead of "" to prevent formatting errors)
 total_row = {
     "S.No": None,
     "Purchase ID": None,
@@ -227,12 +252,10 @@ for c in pivot.columns:
 
 pivot = pd.concat([pivot, pd.DataFrame([total_row])], ignore_index=True)
 
-# Format display safely
 pivot_disp = pivot.copy()
 for c in pivot_disp.columns:
     if c in ("S.No", "Party name", "Invoice no", "Purchase ID"):
         continue
-    # Force everything else to numeric, including Moisture %
     pivot_disp[c] = pd.to_numeric(pivot_disp[c], errors="coerce")
 
 fmt = {}
@@ -247,41 +270,58 @@ st.dataframe(
 )
 
 # ------------------------------------------------------------
-# 7. PDF BUILDER
+# 7. TRANSPORTATION REPORT (New Section)
+# ------------------------------------------------------------
+st.markdown("---")
+st.subheader("🚚 Transportation Report")
+
+st.dataframe(
+    transport_disp.style.format({
+        "Km covered": "{:,.2f}",
+        "Transportation Amount": "₹ {:,.2f}"
+    }, na_rep=""),
+    use_container_width=True,
+    hide_index=True
+)
+
+# ------------------------------------------------------------
+# 8. PDF BUILDERS
 # ------------------------------------------------------------
 farm_label = "All Farms" if selected_farm == "All" else selected_farm
 
-def build_pdf() -> bytes:
-    buf = io.BytesIO()
-    page = landscape(A4)
-    page_w, page_h = page
-    margin_lr = 8 * mm
-    margin_tb = 10 * mm
-    printable_w = page_w - 2 * margin_lr
-
-    doc = SimpleDocTemplate(
-        buf, pagesize=page, leftMargin=margin_lr, rightMargin=margin_lr,
-        topMargin=margin_tb, bottomMargin=margin_tb, title=f"Daily Purchase {report_date}",
-    )
-
+def _pdf_styles():
     styles = getSampleStyleSheet()
-    h_company = ParagraphStyle("h_company", parent=styles["Title"], fontSize=14, leading=16, spaceAfter=2)
-    h_sub     = ParagraphStyle("h_sub", parent=styles["Normal"], fontSize=10, leading=12)
-    h_section = ParagraphStyle("h_section", parent=styles["Heading2"], fontSize=11, leading=13, spaceBefore=6, spaceAfter=4)
-    h_small   = ParagraphStyle("h_small", parent=styles["Normal"], fontSize=8, leading=10)
+    return {
+        "company": ParagraphStyle("h_company", parent=styles["Title"], fontSize=14, leading=16, spaceAfter=2),
+        "sub":     ParagraphStyle("h_sub", parent=styles["Normal"], fontSize=10, leading=12),
+        "section": ParagraphStyle("h_section", parent=styles["Heading2"], fontSize=11, leading=13, spaceBefore=6, spaceAfter=4),
+        "small":   ParagraphStyle("h_small", parent=styles["Normal"], fontSize=8, leading=10),
+    }
 
-    story = []
-
-    # Header
-    story.append(Paragraph("Rupan Renewables", h_company))
-    story.append(Paragraph(f"Farm: <b>{farm_label}</b>", h_sub))
-    story.append(Paragraph("Address: Kharupetia, Assam", h_sub))
-    story.append(Paragraph("Daily Purchase Sheet", h_sub))
-    story.append(Paragraph(f"Dated: <b>{report_date.strftime('%d/%m/%Y')}</b>", h_sub))
+def _add_header_block(story, styles, title):
+    story.append(Paragraph("Rupan Renewables", styles["company"]))
+    story.append(Paragraph(f"Farm: <b>{farm_label}</b>", styles["sub"]))
+    story.append(Paragraph("Address: Kharupetia, Assam", styles["sub"]))
+    story.append(Paragraph(title, styles["sub"]))
+    story.append(Paragraph(f"Dated: <b>{report_date.strftime('%d/%m/%Y')}</b>", styles["sub"]))
     story.append(Spacer(1, 6))
 
+def _add_signatures(story, printable_w):
+    story.append(Spacer(1, 20))
+    sig_data = [["Prepared By:", "Verified By:", "Approved By:"]]
+    sig_tbl = Table(sig_data, colWidths=[printable_w / 3] * 3, hAlign="LEFT")
+    sig_tbl.setStyle(TableStyle([
+        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 24),
+    ]))
+    story.append(sig_tbl)
+
+def _build_purchase_story(story, styles, printable_w):
+    _add_header_block(story, styles, "Daily Purchase Sheet")
+
     # Item Summary
-    story.append(Paragraph("Item Summary", h_section))
+    story.append(Paragraph("Item Summary", styles["section"]))
     sum_data = [["Item", "Qty (Kgs)", "Unit", "Amount (Rs)"]]
     for _, r in summary_df.iterrows():
         q = r["Qty (Kgs)"]
@@ -307,11 +347,11 @@ def build_pdf() -> bytes:
     ]))
     story.append(sum_tbl)
     story.append(Spacer(1, 4))
-    story.append(Paragraph(f"<b>Purchase Amount:</b> Rs {total_amt:,.2f}", h_small))
+    story.append(Paragraph(f"<b>Purchase Amount:</b> Rs {total_amt:,.2f}", styles["small"]))
     story.append(Spacer(1, 10))
 
-    # Purchase List
-    story.append(Paragraph("List of Purchases", h_section))
+    # List of Purchases
+    story.append(Paragraph("List of Purchases", styles["section"]))
     headers = list(pivot.columns)
     ncols = len(headers)
 
@@ -320,7 +360,6 @@ def build_pdf() -> bytes:
     elif ncols <= 13:   base_fs = 6.8
     elif ncols <= 16:   base_fs = 6.2
     else:               base_fs = 5.5
-
     header_fs = min(base_fs + 0.5, 9)
 
     weights = []
@@ -336,7 +375,6 @@ def build_pdf() -> bytes:
 
     total_w = sum(weights)
     col_widths = [printable_w * w / total_w for w in weights]
-
     cell_style = ParagraphStyle("cell", fontSize=base_fs, leading=base_fs + 1.5, wordWrap="CJK")
 
     data = [headers]
@@ -354,7 +392,7 @@ def build_pdf() -> bytes:
         data.append(row)
 
     tbl = Table(data, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
-    style = [
+    tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EEF7")),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, 0), header_fs),
@@ -370,36 +408,115 @@ def build_pdf() -> bytes:
         ("ALIGN", (5, 1), (-1, -1), "RIGHT"),
         ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
         ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F4F4F4")),
-    ]
-    tbl.setStyle(TableStyle(style))
+    ]))
     story.append(tbl)
 
-    # Signatures
-    story.append(Spacer(1, 20))
-    sig_data = [["Prepared By:", "Verified By:", "Approved By:"]]
-    sig_tbl = Table(sig_data, colWidths=[printable_w / 3] * 3, hAlign="LEFT")
-    sig_tbl.setStyle(TableStyle([
-        ("FONTSIZE", (0, 0), (-1, -1), 9),
-        ("ALIGN", (0, 0), (-1, -1), "LEFT"),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 24),
-    ]))
-    story.append(sig_tbl)
+def _build_transport_story(story, styles, printable_w):
+    _add_header_block(story, styles, "Daily Transportation Sheet")
+    story.append(Paragraph("Transportation Details", styles["section"]))
 
+    t_headers = [
+        "S.No", "Invoice no", "Supplier Name", "Transporter Name",
+        "Vehicle No", "Transport Type", "Km", "Transport Amount (Rs)"
+    ]
+    data = [t_headers]
+    for _, r in transport_df.iterrows():
+        data.append([
+            str(r["S.No"]),
+            str(r["Invoice no"]),
+            Paragraph(str(r["Party name"]), ParagraphStyle("c2", fontSize=8, leading=9.5, wordWrap="CJK")),
+            Paragraph(str(r["Transporter Name"]), ParagraphStyle("c3", fontSize=8, leading=9.5, wordWrap="CJK")),
+            str(r["Vehicle No"]),
+            str(r["Transport Type"]),
+            f"{float(r['Km covered']):,.2f}" if pd.notna(r["Km covered"]) else "0.00",
+            f"{float(r['Transportation Amount']):,.2f}"
+        ])
+    # Total row
+    data.append(["", "TOTAL", "", "", "", "", f"{t_total_km:,.2f}", f"{t_total_amount:,.2f}"])
+
+    weights = [0.4, 1.3, 2.0, 2.0, 1.3, 1.1, 0.8, 1.4]
+    total_w = sum(weights)
+    col_widths = [printable_w * w / total_w for w in weights]
+
+    tbl = Table(data, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8EEF7")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (0, 1), (0, -1), "CENTER"),
+        ("ALIGN", (6, 1), (-1, -1), "RIGHT"),
+        ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F4F4F4")),
+    ]))
+    story.append(tbl)
+    story.append(Spacer(1, 6))
+    story.append(Paragraph(f"<b>Total Transportation Amount:</b> Rs {t_total_amount:,.2f}", styles["small"]))
+
+def build_pdf(include_purchase=True, include_transport=True) -> bytes:
+    buf = io.BytesIO()
+    page = landscape(A4)
+    page_w, page_h = page
+    margin_lr = 8 * mm
+    margin_tb = 10 * mm
+    printable_w = page_w - 2 * margin_lr
+
+    doc = SimpleDocTemplate(
+        buf, pagesize=page,
+        leftMargin=margin_lr, rightMargin=margin_lr,
+        topMargin=margin_tb, bottomMargin=margin_tb,
+        title=f"Daily Report {report_date}",
+    )
+
+    styles = _pdf_styles()
+    story = []
+
+    if include_purchase:
+        _build_purchase_story(story, styles, printable_w)
+        if include_transport:
+            story.append(PageBreak())
+
+    if include_transport:
+        _build_transport_story(story, styles, printable_w)
+
+    _add_signatures(story, printable_w)
     doc.build(story)
     return buf.getvalue()
 
 # ------------------------------------------------------------
-# 8. DOWNLOAD BUTTONS
+# 9. DOWNLOAD BUTTONS
 # ------------------------------------------------------------
 st.subheader("⬇️ Download")
 
-st.download_button(
-    "⬇️ Download PDF",
-    data=build_pdf(),
-    file_name=f"daily_purchase_{report_date.strftime('%Y%m%d')}_{farm_label.replace(' ', '_')}.pdf",
-    mime="application/pdf",
-    use_container_width=True,
-)
+c1, c2, c3 = st.columns(3)
+
+with c1:
+    st.download_button(
+        "⬇️ Combined PDF (Purchase + Transport)",
+        data=build_pdf(include_purchase=True, include_transport=True),
+        file_name=f"daily_report_{report_date.strftime('%Y%m%d')}_{farm_label.replace(' ', '_')}.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
+
+with c2:
+    st.download_button(
+        "⬇️ Purchase PDF Only",
+        data=build_pdf(include_purchase=True, include_transport=False),
+        file_name=f"daily_purchase_{report_date.strftime('%Y%m%d')}_{farm_label.replace(' ', '_')}.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
+
+with c3:
+    st.download_button(
+        "⬇️ Transport PDF Only",
+        data=build_pdf(include_purchase=False, include_transport=True),
+        file_name=f"daily_transport_{report_date.strftime('%Y%m%d')}_{farm_label.replace(' ', '_')}.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
 
 st.download_button(
     "⬇️ Download CSV (raw rows)",
