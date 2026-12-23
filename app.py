@@ -78,16 +78,6 @@ st.markdown("""
         box-shadow: 0 20px 40px rgba(0,0,0,0.08);
         border-top: 8px solid #2e7d32;
     }
-
-    /* Filter Container */
-    .filter-box {
-        background: #ffffff;
-        padding: 16px 20px;
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.04);
-        border: 1px solid #e2e8f0;
-        margin-bottom: 16px;
-    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -170,7 +160,6 @@ if not purchases:
     st.stop()
 
 df = pd.DataFrame(purchases)
-items_df = pd.DataFrame(purchase_items) if purchase_items else pd.DataFrame(columns=["Purchase ID", "Item", "Qty", "Moisture %", "Amount"])
 
 # Clean Data
 df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
@@ -342,11 +331,9 @@ with tab2:
 with tab3:
     st.markdown("#### 🏢 Supplier Landed Cost Analysis")
     supp_rows = []
-    group_cols = ["Farm Name", "Party name"] if selected_farm == "All Farms" else ["Party name"]
 
-    for key, group in fdf.groupby(group_cols):
-        party = key[1] if isinstance(key, tuple) else key
-        farm = key[0] if isinstance(key, tuple) else selected_farm
+    # Always group by 2 columns so key is always a 2-tuple
+    for (farm, party), group in fdf.groupby(["Farm Name", "Party name"]):
         if not party or party == "None": continue
         qty = group["Qty"].sum()
         if qty == 0: continue
@@ -397,11 +384,9 @@ with tab4:
     st.caption("Filtered by the Farm, Year, and Month selected at the top.")
 
     supp_rows = []
-    group_cols = ["Farm Name", "Party name"] if selected_farm == "All Farms" else ["Party name"]
 
-    for key, group in fdf.groupby(group_cols):
-        party = key[1] if isinstance(key, tuple) else key
-        farm = key[0] if isinstance(key, tuple) else selected_farm
+    # Always group by 2 columns so unpacking (farm, party) is always safe
+    for (farm, party), group in fdf.groupby(["Farm Name", "Party name"]):
         if not party or party == "None": continue
         qty = group["Qty"].sum()
         if qty == 0: continue
