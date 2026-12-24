@@ -28,13 +28,16 @@ df = pd.DataFrame(purchases)
 # 2. Filters
 st.subheader("Filters")
 c1, c2, c3 = st.columns(3)
-with c1: search_inv = st.text_input("Search Invoice No", "")
-with c2: search_party = st.text_input("Search Party Name", "")
-with c3: search_month = st.selectbox(
-    "Month",
-    ["All", "January", "February", "March", "April", "May", "June",
-     "July", "August", "September", "October", "November", "December"]
-)
+with c1:
+    search_inv = st.text_input("Search Invoice No", "")
+with c2:
+    search_party = st.text_input("Search Party Name", "")
+with c3:
+    search_month = st.selectbox(
+        "Month",
+        ["All", "January", "February", "March", "April", "May", "June",
+         "July", "August", "September", "October", "November", "December"]
+    )
 
 filtered_df = df.copy()
 if search_inv:
@@ -60,7 +63,7 @@ if selected_inv:
     row = next((p for p in purchases if p["Purchase ID"] == selected_inv), None)
     existing_items = [i for i in purchase_items if str(i.get("Purchase ID")) == str(selected_inv)]
 
-    tab_view, tab_edit = st.tabs(["📄 View Details", "✏️ Edit Invoice"])
+    tab_view, tab_edit = st.tabs(["📄 View Details", "✏️ Edit Invoice (With Transport & KMS)"])
 
     # ==========================================
     # TAB 1: VIEW DETAILS
@@ -75,6 +78,7 @@ if selected_inv:
             st.write(f"**Transport Type:** {row.get('Transport Type')} | **Vehicle No:** {row.get('Vehicle No')}")
             st.write(f"**Transporter:** {row.get('Transporter Name')}")
             st.write(f"**Starting Km:** {row.get('Starting Km')} | **End Km:** {row.get('End Km')} | **Km Covered:** {row.get('Km covered')}")
+            st.write(f"**Places Visited:** {row.get('Places Visited')}")
             st.write(f"**Transportation Amount:** ₹ {float(row.get('Transportation Amount', 0) or 0):,.2f}")
             st.write(f"**Other Charges:** ₹ {float(row.get('Other Charges', 0) or 0):,.2f}")
             st.write(f"**Total Amount:** ₹ {float(row.get('Total amount', 0) or 0):,.2f}")
@@ -110,6 +114,8 @@ if selected_inv:
     # TAB 2: EDIT INVOICE (All Header + Line Fields)
     # ==========================================
     with tab_edit:
+        st.info("✏️ You can edit all invoice details below, including **Transportation Amount**, **Transport Type**, **Km**, **Other Charges**, and **Line Items**.")
+
         with st.form("edit_entire_invoice"):
             st.markdown("### 1. Header Details")
 
@@ -122,16 +128,13 @@ if selected_inv:
 
             with hc1:
                 edit_date = st.date_input("Date", value=existing_date)
-
             with hc2:
                 edit_inv_no = st.text_input("Invoice No", value=str(row.get("Invoice no", "") or ""))
-
             with hc3:
                 party_list = list(parties.keys())
                 cur_party = str(row.get("Party name", "") or "").strip()
                 default_party = party_list.index(cur_party) if cur_party in party_list else 0
                 edit_party = st.selectbox("Party Name", party_list, index=default_party) if party_list else st.text_input("Party Name", value=cur_party)
-
             with hc4:
                 farm_list = ["None"] + list(farms.keys())
                 cur_farm = str(row.get("Farm Name", "") or "").strip()
@@ -145,16 +148,13 @@ if selected_inv:
                 cur_emp = str(row.get("Employee Name", "") or "").strip()
                 default_emp = emp_list.index(cur_emp) if cur_emp in emp_list else 0
                 edit_emp = st.selectbox("Employee Name", emp_list, index=default_emp)
-
             with hc6:
                 transport_types = ["By Vehicle", "By Transporter", "Self Pickup"]
                 cur_tt = str(row.get("Transport Type", "") or "").strip()
                 default_tt = transport_types.index(cur_tt) if cur_tt in transport_types else 0
                 edit_transport_type = st.selectbox("Transport Type", transport_types, index=default_tt)
-
             with hc7:
                 edit_vehicle = st.text_input("Vehicle No", value=str(row.get("Vehicle No", "") or ""))
-
             with hc8:
                 trans_list = ["None"] + list(transporters.keys())
                 cur_trans = str(row.get("Transporter Name", "") or "").strip()
@@ -164,24 +164,11 @@ if selected_inv:
             # Row 3: Starting Km, End Km, Km Covered, Places Visited
             hc9, hc10, hc11, hc12 = st.columns(4)
             with hc9:
-                edit_start_km = st.number_input(
-                    "Starting Km",
-                    value=float(row.get("Starting Km", 0) or 0),
-                    min_value=0.0, step=1.0
-                )
+                edit_start_km = st.number_input("Starting Km", value=float(row.get("Starting Km", 0) or 0), min_value=0.0, step=1.0)
             with hc10:
-                edit_end_km = st.number_input(
-                    "End Km",
-                    value=float(row.get("End Km", 0) or 0),
-                    min_value=0.0, step=1.0
-                )
+                edit_end_km = st.number_input("End Km", value=float(row.get("End Km", 0) or 0), min_value=0.0, step=1.0)
             with hc11:
-                default_km_cov = float(row.get("Km covered", 0) or 0)
-                edit_km_covered = st.number_input(
-                    "Km Covered",
-                    value=default_km_cov,
-                    min_value=0.0, step=1.0
-                )
+                edit_km_covered = st.number_input("Km Covered", value=float(row.get("Km covered", 0) or 0), min_value=0.0, step=1.0)
             with hc12:
                 edit_places = st.text_input("Places Visited", value=str(row.get("Places Visited", "") or ""))
 
@@ -191,14 +178,16 @@ if selected_inv:
                 edit_transport_amt = st.number_input(
                     "Transportation Amount (₹)",
                     value=float(row.get("Transportation Amount", 0) or 0),
-                    min_value=0.0, step=100.0,
-                    help="Enter total freight/transportation charges for this invoice."
+                    min_value=0.0,
+                    step=100.0,
+                    help="Edit total freight/transportation charges for this invoice."
                 )
             with hc14:
                 edit_other_chg = st.number_input(
                     "Other Charges (₹)",
                     value=float(row.get("Other Charges", 0) or 0),
-                    min_value=0.0, step=1.0
+                    min_value=0.0,
+                    step=1.0
                 )
             with hc15:
                 edit_link = st.text_input("Invoice Link", value=str(row.get("Invoice Link", "") or ""))
@@ -207,7 +196,7 @@ if selected_inv:
             # 2. Line Items
             # ------------------------------------------------------------
             st.markdown("### 2. Line Items")
-            st.write("Edit the table below. You can add/remove rows or change Qty/Price/Amount.")
+            st.write("Edit the table below. Use **Calc Basis** to enter by Price or by Amount.")
 
             if existing_items:
                 edit_rows = []
