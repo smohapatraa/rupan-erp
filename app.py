@@ -91,15 +91,12 @@ def to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Report") -> bytes:
 
 def style_cost_sheet(df: pd.DataFrame, fmt_dict: dict):
     def highlight_total(row):
-        row_str = " ".join(str(x).upper() for x in row.values if pd.notna(x))
-        if any(k in row_str for k in ["TOTAL", "PIne(WET)", "PIne(DRY)", "PINE", "REG", "MONTHLY"]):
-            # Only highlight if it's a summary row (first col or second col matches)
-            first_vals = f"{row.iloc[0]} {row.iloc[1] if len(row)>1 else ''}".upper()
-            if any(k in first_vals for k in ["TOTAL", "MONTHLY", "PINE", "REG"]):
-                return [
-                    "font-weight: 800; background-color: #e8f5e9; "
-                    "color: #1b5e20; border-top: 2px solid #2e7d32; border-bottom: 2px solid #2e7d32;"
-                ] * len(row)
+        first_vals = f"{row.iloc[0]} {row.iloc[1] if len(row) > 1 else ''}".upper()
+        if any(k in first_vals for k in ["TOTAL", "MONTHLY", "PINE", "REG"]):
+            return [
+                "font-weight: 800; background-color: #e8f5e9; "
+                "color: #1b5e20; border-top: 2px solid #2e7d32; border-bottom: 2px solid #2e7d32;"
+            ] * len(row)
         return [""] * len(row)
 
     return df.style.format(fmt_dict, na_rep="").apply(highlight_total, axis=1)
@@ -271,7 +268,7 @@ with st.expander("⚙️ Cost Parameters, Lookup Rates & Own Vehicle Rules (Edit
     with pc3:
         other_overhead = st.number_input("Other Overhead (₹/kg)", value=3.5, step=0.1, format="%.2f")
     with pc4:
-        st.caption("Default rates match Cost Sheet DEC 2026:\n- REG: Target 11, Loss 3%, Dry 0.85\n- Pine Wet: Target 14, Loss 1%, Dry 0.85\n- Pine Dry: Target 14, Loss 1%, Dry 0.15\n- Ply Chilka: Target 11, Loss 3%, Dry 0.85")
+        st.caption("Defaults from Cost Sheet DEC 2026:\n- REG: Target 11, Loss 3%, Dry 0.85\n- Pine Wet: Target 14, Loss 1%, Dry 0.85\n- Pine Dry: Target 14, Loss 1%, Dry 0.15\n- Ply Chilka: Target 11, Loss 3%, Dry 0.85")
 
     st.markdown("##### Category Parameters (Editable Table)")
     default_params = pd.DataFrame([
@@ -290,7 +287,6 @@ with st.expander("⚙️ Cost Parameters, Lookup Rates & Own Vehicle Rules (Edit
     )
     param_map = {row["TYPE"]: row for _, row in edited_params.iterrows()}
 
-# Helper to look up params safely
 def get_param(t):
     p = param_map.get(t, {"Target (₹/kg)": 0.0, "Process Loss %": 0.0, "Drying Cost (₹/kg)": 0.0})
     return float(p["Target (₹/kg)"]), float(p["Process Loss %"]), float(p["Drying Cost (₹/kg)"])
@@ -395,10 +391,10 @@ with tab1:
         st.download_button("⬇️ Download Executive Summary Excel", data=to_excel_bytes(fdf_sum, "Exec Summary"), file_name="executive_summary.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
 # ------------------------------------------------------------
-# TAB 2: EMPLOYEE COST SHEET (Exact Excel Match)
+# TAB 2: EMPLOYEE COST SHEET
 # ------------------------------------------------------------
 with tab2:
-    st.markdown("#### 👷 Employee Cost Sheet (Dashboard Sheet 1)")
+    st.markdown("#### 👷 Employee Cost Sheet")
 
     emp_rows = []
     for emp, group in fdf.groupby("Employee Name"):
@@ -432,7 +428,6 @@ with tab2:
     if emp_rows:
         emp_df = pd.DataFrame(emp_rows).sort_values("Saw Dust Qty(Tonne)", ascending=False)
 
-        # TOTAL row
         tq = fdf["Qty"].sum()
         tm_qty = fdf["Moisture Qty"].sum()
         tm_pct = tm_qty / tq if tq > 0 else 0
@@ -470,13 +465,12 @@ with tab2:
         st.info("No employee data for this filter.")
 
 # ------------------------------------------------------------
-# TAB 3: SUPPLIER LANDED & PRODUCTION COST SHEET (Exact Excel Match + Option A)
+# TAB 3: SUPPLIER LANDED & PRODUCTION COST SHEET
 # ------------------------------------------------------------
 with tab3:
     st.markdown("#### 🏢 Supplier Landed Cost & Production Cost Sheet")
     st.caption("Multi-item invoices are exploded by line item (Option A). Freight, Other Charges & Own Veh allowance are allocated proportionally by Qty.")
 
-    # Prepare exploded lines
     items_df_clean = items_df.copy()
     if "Purchase ID" not in items_df_clean.columns:
         items_df_clean["Purchase ID"] = ""
@@ -518,7 +512,6 @@ with tab3:
                     "Other Amt": header_oth * share,
                 })
         else:
-            # Single-item / header-level fallback
             if header_qty <= 0: continue
             l_type = classify_type(header_item, header_moist_pct, party)
             l_moist_qty = float(p["Moisture Qty"] or (header_qty * header_moist_pct / 100.0))
@@ -590,28 +583,33 @@ with tab3:
                 row_dict = {"FARM": farm_k, **row_dict}
             supp_rows.append(row_dict)
 
-        supp_df = pd.DataFrame(supp_rows).sort_values(["SUPPLIER", "TYPE"])
+        supp_base = pd.DataFrame(supp_rows).sort_values(["SUPPLIER", "TYPE"])
 
-        # Helper to build summary row for a subset dataframe
         def make_summary_row(sub_df, label):
-            q = sub_df["Qty"].sum()
-            if q <= 0:
+            if sub_df.empty:
                 return None
-            mq = sub_df["Moisture Qty"].sum()
+            q_tonne = sub_df["Saw Dust Qty(Tonne)"].sum()
+            if q_tonne <= 0:
+                return None
+            q = q_tonne * 1000.0
+            mq_tonne = sub_df["Moisture Qty"].sum()
+            mq = mq_tonne * 1000.0
             m_pct = mq / q
-            p_amt = sub_df["Purchase Amt"].sum()
-            f_amt = sub_df["Freight Amt"].sum()
-            o_amt = sub_df["Other Amt"].sum()
+
+            p_amt = sub_df["PURCHASE AMT"].sum()
+            f_amt = sub_df["FRT AMT"].sum()
+            o_amt = sub_df["OTHER EXP"].sum()
+
             p_kg = p_amt / q
             f_kg = f_amt / q
             o_kg = o_amt / q
             t_kg = p_kg + f_kg + o_kg
             eff = t_kg / (1 - m_pct) if m_pct < 1 else 0
 
-            # Weighted average of loss%, drying, target, process loss, total cost
-            w_loss = (sub_df["Process loss %"] * sub_df["Qty"]).sum() / q
-            w_drying = (sub_df["Drying Cost"] * sub_df["Qty"]).sum() / q
-            w_target = (sub_df["TARGET"] * sub_df["Qty"]).sum() / q
+            w_loss = (sub_df["Process loss %"] * sub_df["Saw Dust Qty(Tonne)"]).sum() / q_tonne
+            w_drying = (sub_df["Drying Cost"] * sub_df["Saw Dust Qty(Tonne)"]).sum() / q_tonne
+            w_target = (sub_df["TARGET"] * sub_df["Saw Dust Qty(Tonne)"]).sum() / q_tonne
+
             proc_loss = eff * w_loss
             tot_cost = eff + w_drying + proc_loss + other_overhead
             var = tot_cost - w_target
@@ -619,8 +617,8 @@ with tab3:
             base = {
                 "SUPPLIER": label,
                 "TYPE": "",
-                "Saw Dust Qty(Tonne)": q / 1000.0,
-                "Moisture Qty": mq / 1000.0,
+                "Saw Dust Qty(Tonne)": q_tonne,
+                "Moisture Qty": mq_tonne,
                 "Moist %": m_pct,
                 "PURCHASE COST KG": p_kg,
                 "FRT PER KG": f_kg,
@@ -643,22 +641,21 @@ with tab3:
             return base
 
         summary_frames = []
-        tot_r = make_summary_row(exp_df, "TOTAL")
+        tot_r = make_summary_row(supp_base, "TOTAL")
         if tot_r: summary_frames.append(tot_r)
 
         for cat_label, cond in [
-            ("PIne(Wet)", exp_df["TYPE"] == "PIne(Wet)"),
-            ("PIne(DRY)", exp_df["TYPE"] == "PIne(DRY)"),
-            ("REG", exp_df["TYPE"] == "REG"),
-            ("PINE", exp_df["TYPE"].isin(["PIne(Wet)", "PIne(DRY)"])),
+            ("PIne(Wet)", supp_base["TYPE"] == "PIne(Wet)"),
+            ("PIne(DRY)", supp_base["TYPE"] == "PIne(DRY)"),
+            ("REG", supp_base["TYPE"] == "REG"),
+            ("PINE", supp_base["TYPE"].isin(["PIne(Wet)", "PIne(DRY)"])),
         ]:
-            sub = exp_df.loc[cond]
+            sub = supp_base.loc[cond]
             if not sub.empty:
                 r = make_summary_row(sub, cat_label)
                 if r: summary_frames.append(r)
 
-        if summary_frames:
-            supp_df = pd.concat([supp_df, pd.DataFrame(summary_frames)], ignore_index=True)
+        supp_display = pd.concat([supp_base, pd.DataFrame(summary_frames)], ignore_index=True) if summary_frames else supp_base.copy()
 
         fmt3 = {
             "Saw Dust Qty(Tonne)": "{:,.2f}",
@@ -683,11 +680,11 @@ with tab3:
         if selected_farm == "All Farms":
             fmt3["FARM"] = "{}"
 
-        st.dataframe(style_cost_sheet(supp_df, fmt3), use_container_width=True, hide_index=True, height=520)
-        st.download_button("⬇️ Download Supplier Cost Sheet Excel", data=to_excel_bytes(supp_df, "Supplier Cost"), file_name="supplier_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+        st.dataframe(style_cost_sheet(supp_display, fmt3), use_container_width=True, hide_index=True, height=520)
+        st.download_button("⬇️ Download Supplier Cost Sheet Excel", data=to_excel_bytes(supp_display, "Supplier Cost"), file_name="supplier_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
 # ------------------------------------------------------------
-# TAB 4: MONTHLY P&L BREAKDOWN (With Totals)
+# TAB 4: MONTHLY P&L BREAKDOWN
 # ------------------------------------------------------------
 with tab4:
     st.markdown("### 📅 Monthly P&L Breakdown")
@@ -709,13 +706,13 @@ with tab4:
         frt_c = frt / qty
         oth_c = oth / qty
         tot_c = tot_amt / qty
-        dry_c = tot_c / (1 - moist) if moist < 1 else 0
-        dry_wt = qty * (1 - moist) / 1000
+        dry_c = tot_c / (1 - moist / 100) if moist < 100 else 0
+        dry_wt = qty * (1 - moist / 100) / 1000
 
         row_dict = {
             "SUPPLIER": party,
             "Qty(Tonne)": qty / 1000,
-            "Moist %": moist,
+            "Moist %": moist / 100.0,
             "PURCHASE/kg": pur_c,
             "FRT/kg": frt_c,
             "OTHER/kg": oth_c,
@@ -734,23 +731,23 @@ with tab4:
     if supp_rows:
         mdf_display = pd.DataFrame(supp_rows).sort_values("SUPPLIER")
         tot_qty = fdf["Qty"].sum()
-        tot_moist = (fdf["Moisture %"] * fdf["Qty"]).sum() / tot_qty if tot_qty > 0 else 0
+        tot_moist_raw = (fdf["Moisture %"] * fdf["Qty"]).sum() / tot_qty if tot_qty > 0 else 0
         tot_pur = fdf["Amount"].sum()
         tot_frt = fdf["Total Freight"].sum()
         tot_oth = fdf["Other Charges"].sum()
         tot_landed = fdf["Total amount"].sum()
-        tot_dry_wt = tot_qty * (1 - tot_moist) / 1000
+        tot_dry_wt = tot_qty * (1 - tot_moist_raw / 100) / 1000
 
         tot_pur_kg = tot_pur / tot_qty if tot_qty > 0 else 0
         tot_frt_kg = tot_frt / tot_qty if tot_qty > 0 else 0
         tot_oth_kg = tot_oth / tot_qty if tot_qty > 0 else 0
         tot_all_kg = tot_landed / tot_qty if tot_qty > 0 else 0
-        tot_eff = tot_all_kg / (1 - tot_moist) if tot_moist < 1 else 0
+        tot_eff = tot_all_kg / (1 - tot_moist_raw / 100) if tot_moist_raw < 100 else 0
 
         total_row = {
             "SUPPLIER": "TOTAL",
             "Qty(Tonne)": tot_qty / 1000,
-            "Moist %": tot_moist,
+            "Moist %": tot_moist_raw / 100.0,
             "PURCHASE/kg": tot_pur_kg,
             "FRT/kg": tot_frt_kg,
             "OTHER/kg": tot_oth_kg,
