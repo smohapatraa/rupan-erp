@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import io
 import html
+import streamlit.components.v1 as st_components
 from core import auth
 from core import sheets_db
 import plotly.express as px
@@ -16,7 +17,7 @@ st.set_page_config(
 )
 
 # ============================================================
-# PREMIUM CUSTOM CSS + EXCEL GRID TABLE CSS
+# PREMIUM CUSTOM CSS + FROZEN PANE EXCEL GRID CSS
 # ============================================================
 st.markdown("""
 <style>
@@ -80,19 +81,37 @@ st.markdown("""
         border-top: 8px solid #2e7d32;
     }
 
-    /* ====== EXCEL-STYLE REPORT GRID ====== */
+    /* ====== FROZEN-PANE EXCEL GRID ====== */
     .excel-scroll {
+        position: relative;
         width: 100%;
-        overflow-x: auto;
+        max-height: 68vh;
+        overflow: auto;
         background: #ffffff;
         border-radius: 10px;
-        border: 1px solid #cbd5e1;
-        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+        border: 1px solid #94a3b8;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
         margin-bottom: 14px;
+        outline: none;
+        scrollbar-width: thin;
+        scrollbar-color: #2e7d32 #e2e8f0;
     }
+    .excel-scroll:focus {
+        border-color: #2e7d32;
+        box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.25);
+    }
+    .excel-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+    .excel-scroll::-webkit-scrollbar-track { background: #e2e8f0; }
+    .excel-scroll::-webkit-scrollbar-thumb {
+        background: #2e7d32;
+        border-radius: 6px;
+    }
+
     table.excel-grid {
-        width: 100%;
-        border-collapse: collapse;
+        width: max-content;
+        min-width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
         font-family: 'Segoe UI', Roboto, Arial, sans-serif;
         font-size: 12.5px;
         color: #0f172a;
@@ -101,22 +120,26 @@ st.markdown("""
     table.excel-grid thead th {
         position: sticky;
         top: 0;
+        z-index: 6;
         background: #1e5631;
         color: #ffffff;
         font-weight: 700;
         font-size: 11.5px;
         text-align: center;
         padding: 10px 8px;
-        border: 1px solid #0f381a;
+        border-right: 1px solid #0f381a;
+        border-bottom: 2px solid #0f381a;
         white-space: normal;
-        min-width: 85px;
+        min-width: 88px;
         line-height: 1.25;
     }
     table.excel-grid tbody td {
         padding: 7px 9px;
-        border: 1px solid #cbd5e1;
+        border-right: 1px solid #cbd5e1;
+        border-bottom: 1px solid #cbd5e1;
         white-space: nowrap;
         vertical-align: middle;
+        background-color: #ffffff;
     }
     table.excel-grid tbody tr:nth-child(even) td {
         background-color: #f8fafc;
@@ -124,11 +147,9 @@ st.markdown("""
     table.excel-grid tbody tr:hover td {
         background-color: #eef6f0 !important;
     }
-    /* Section dividers */
     td.sec-div, th.sec-div {
         border-left: 2.5px solid #64748b !important;
     }
-    /* Summary rows */
     tr.row-total td {
         background-color: #c8e6c9 !important;
         color: #064e3b !important;
@@ -143,7 +164,6 @@ st.markdown("""
         font-weight: 700 !important;
         border-top: 2px solid #10b981 !important;
     }
-    /* Highlight Total Cost column */
     td.col-totalcost {
         font-weight: 800 !important;
         color: #0f172a !important;
@@ -153,7 +173,6 @@ st.markdown("""
         background-color: #a5d6a7 !important;
         color: #064e3b !important;
     }
-    /* Variance cells */
     td.var-bad {
         background-color: #fee2e2 !important;
         color: #b91c1c !important;
@@ -168,8 +187,135 @@ st.markdown("""
     }
     td.num { text-align: right; }
     td.txt { text-align: left; }
+
+    /* ====== STICKY LEFT COLUMNS ====== */
+    table.excel-grid th.sticky-c0,
+    table.excel-grid td.sticky-c0 {
+        position: sticky;
+        left: 0;
+        z-index: 4;
+        min-width: 175px;
+        max-width: 200px;
+        border-right: 2px solid #64748b !important;
+        box-shadow: 2px 0 4px rgba(0,0,0,0.06);
+    }
+    table.excel-grid thead th.sticky-c0 {
+        z-index: 12;
+        background: #1e5631 !important;
+    }
+
+    /* If FARM column is frozen at col 0 and SUPPLIER at col 1 */
+    table.excel-grid.has-farm th.sticky-c0,
+    table.excel-grid.has-farm td.sticky-c0 {
+        min-width: 95px;
+        max-width: 105px;
+        left: 0;
+    }
+    table.excel-grid.has-farm th.sticky-c1,
+    table.excel-grid.has-farm td.sticky-c1 {
+        position: sticky;
+        left: 105px;
+        z-index: 4;
+        min-width: 195px;
+        max-width: 220px;
+        border-right: 2.5px solid #64748b !important;
+        box-shadow: 2px 0 5px rgba(0,0,0,0.08);
+    }
+    table.excel-grid.has-farm thead th.sticky-c1 {
+        z-index: 12;
+        background: #1e5631 !important;
+    }
+
+    /* Sticky cell solid backgrounds so scrolling never bleeds through */
+    table.excel-grid tbody td.sticky-c0,
+    table.excel-grid tbody td.sticky-c1 {
+        background-color: #ffffff;
+    }
+    table.excel-grid tbody tr:nth-child(even) td.sticky-c0,
+    table.excel-grid tbody tr:nth-child(even) td.sticky-c1 {
+        background-color: #f8fafc;
+    }
+    table.excel-grid tbody tr:hover td.sticky-c0,
+    table.excel-grid tbody tr:hover td.sticky-c1 {
+        background-color: #eef6f0 !important;
+    }
+    table.excel-grid tbody tr.row-total td.sticky-c0,
+    table.excel-grid tbody tr.row-total td.sticky-c1 {
+        background-color: #c8e6c9 !important;
+    }
+    table.excel-grid tbody tr.row-cat td.sticky-c0,
+    table.excel-grid tbody tr.row-cat td.sticky-c1 {
+        background-color: #e8f5e9 !important;
+    }
+
+    .scroll-hint {
+        font-size: 0.8rem;
+        color: #475569;
+        margin: -6px 0 8px 2px;
+    }
 </style>
 """, unsafe_allow_html=True)
+
+# ============================================================
+# KEYBOARD SCROLL + AUTO-FOCUS INJECTION (Global)
+# ============================================================
+def enable_keyboard_scroll():
+    js = """
+    <script>
+    (function() {
+        const parentWin = window.parent;
+        const doc = parentWin.document;
+        if (parentWin.__excelKeyScrollBound) return;
+        parentWin.__excelKeyScrollBound = true;
+
+        let hoveredTable = null;
+
+        doc.addEventListener('mouseover', function(e) {
+            const tbl = e.target.closest('.excel-scroll');
+            if (tbl) hoveredTable = tbl;
+        });
+
+        doc.addEventListener('click', function(e) {
+            const tbl = e.target.closest('.excel-scroll');
+            if (tbl) {
+                tbl.setAttribute('tabindex', '0');
+                tbl.focus({preventScroll: true});
+                hoveredTable = tbl;
+            }
+        });
+
+        doc.addEventListener('keydown', function(e) {
+            const tag = (e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '');
+            if (['input', 'textarea', 'select'].includes(tag)) return;
+
+            const active = doc.activeElement;
+            const tbl = (active && active.classList && active.classList.contains('excel-scroll'))
+                        ? active
+                        : hoveredTable;
+            if (!tbl) return;
+
+            const stepY = 65;
+            const stepX = 80;
+            let handled = true;
+
+            if (e.key === 'ArrowDown') tbl.scrollTop += stepY;
+            else if (e.key === 'ArrowUp') tbl.scrollTop -= stepY;
+            else if (e.key === 'ArrowRight') tbl.scrollLeft += stepX;
+            else if (e.key === 'ArrowLeft') tbl.scrollLeft -= stepX;
+            else if (e.key === 'PageDown') tbl.scrollTop += tbl.clientHeight * 0.85;
+            else if (e.key === 'PageUp') tbl.scrollTop -= tbl.clientHeight * 0.85;
+            else if (e.key === 'Home') { tbl.scrollTop = 0; tbl.scrollLeft = 0; }
+            else if (e.key === 'End') { tbl.scrollTop = tbl.scrollHeight; tbl.scrollLeft = tbl.scrollWidth; }
+            else handled = false;
+
+            if (handled) e.preventDefault();
+        }, false);
+    })();
+    </script>
+    """
+    st_components.html(js, height=0)
+
+enable_keyboard_scroll()
 
 # ============================================================
 # HELPERS
@@ -211,16 +357,28 @@ def format_cell_value(val, col_name, fmt_dict):
 
 def render_excel_table(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool = False):
     cols = list(df.columns)
+    has_farm = "FARM" in cols
+    table_cls = "excel-grid has-farm" if has_farm else "excel-grid"
 
     ths = []
-    for c in cols:
-        div_cls = " sec-div" if c in SECTION_START_COLS else ""
-        ths.append(f'<th class="{div_cls.strip()}">{html.escape(str(c))}</th>')
+    for idx, c in enumerate(cols):
+        classes = []
+        if c in SECTION_START_COLS:
+            classes.append("sec-div")
+        if has_farm:
+            if idx == 0:
+                classes.append("sticky-c0")
+            elif idx == 1:
+                classes.append("sticky-c1")
+        else:
+            if idx == 0:
+                classes.append("sticky-c0")
+        cls_str = " ".join(classes).strip()
+        ths.append(f'<th class="{cls_str}">{html.escape(str(c))}</th>')
     thead = f"<thead><tr>{''.join(ths)}</tr></thead>"
 
     body_rows = []
     for _, row in df.iterrows():
-        # Detect summary row
         first_val = str(row.iloc[0]).strip().upper() if len(row) > 0 else ""
         sup_val = str(row.get("SUPPLIER", "")).strip().upper()
         row_label = sup_val if sup_val else first_val
@@ -230,11 +388,10 @@ def render_excel_table(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool
             row_label in SUMMARY_LABELS
             or any(row_label.startswith(x) for x in ["PINE", "REG", "PLY"])
         )
-
         tr_cls = "row-total" if is_total else ("row-cat" if is_cat else "")
 
         tds = []
-        for c in cols:
+        for idx, c in enumerate(cols):
             val = row[c]
             txt = format_cell_value(val, c, fmt_dict)
 
@@ -242,18 +399,21 @@ def render_excel_table(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool
             if c in SECTION_START_COLS:
                 classes.append("sec-div")
 
-            # Numeric alignment
-            is_text_col = c in {"EMPLOYEE", "SUPPLIER", "TYPE", "FARM", "Category"}
-            if not is_text_col:
-                classes.append("num")
+            if has_farm:
+                if idx == 0:
+                    classes.append("sticky-c0")
+                elif idx == 1:
+                    classes.append("sticky-c1")
             else:
-                classes.append("txt")
+                if idx == 0:
+                    classes.append("sticky-c0")
 
-            # Total Cost column highlight
+            is_text_col = c in {"EMPLOYEE", "SUPPLIER", "TYPE", "FARM", "Category"}
+            classes.append("txt" if is_text_col else "num")
+
             if is_supplier_sheet and c == "Total Cost (₹/kg)":
                 classes.append("col-totalcost")
 
-            # Variance red/green
             if c == "Var vs Target" and pd.notna(val):
                 try:
                     v = float(val)
@@ -266,8 +426,16 @@ def render_excel_table(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool
         body_rows.append(f'<tr class="{tr_cls}">{"".join(tds)}</tr>')
 
     tbody = f"<tbody>{''.join(body_rows)}</tbody>"
-    html_table = f'<div class="excel-scroll"><table class="excel-grid">{thead}{tbody}</table></div>'
-    st.markdown(html_table, unsafe_allow_html=True)
+
+    st.markdown(
+        '<div class="scroll-hint">💡 Click inside table & use <b>↑ ↓ ← →</b> / <b>PageUp</b> / <b>PageDown</b> to scroll. '
+        'Header row and Name column(s) are frozen.</div>',
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        f'<div class="excel-scroll" tabindex="0"><table class="{table_cls}">{thead}{tbody}</table></div>',
+        unsafe_allow_html=True
+    )
 
 def classify_type(item_name, moisture_val=0, party_name=""):
     s = str(item_name).upper()
@@ -459,7 +627,6 @@ def get_param(t):
     p = param_map.get(t, {"Target (₹/kg)": 0.0, "Process Loss %": 0.0, "Drying Cost (₹/kg)": 0.0})
     return float(p["Target (₹/kg)"]), float(p["Process Loss %"]), float(p["Drying Cost (₹/kg)"])
 
-# Add Own Vehicle allowance & consistent Landed Amount
 fdf["Own Veh Cost"] = fdf["Transport Type"].apply(
     lambda x: calc_own_veh_cost(x, own_truck_rate, own_pickup_rate, apply_own_veh)
 )
@@ -853,7 +1020,7 @@ with tab3:
         st.download_button("⬇️ Download Supplier Cost Sheet Excel", data=to_excel_bytes(supp_display, "Supplier Cost"), file_name="supplier_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
 # ------------------------------------------------------------
-# TAB 4: MONTHLY P&L BREAKDOWN (Fixed Landed Cost Math)
+# TAB 4: MONTHLY P&L BREAKDOWN
 # ------------------------------------------------------------
 with tab4:
     st.markdown("### 📅 Monthly P&L Breakdown")
@@ -869,7 +1036,7 @@ with tab4:
         frt = group["Total Freight"].sum()
         oth = group["Other Charges"].sum()
         landed_amt = amt + frt + oth
-        moist = (group["Moisture %"] * group["Qty"]).sum() / qty  # in %
+        moist = (group["Moisture %"] * group["Qty"]).sum() / qty
 
         pur_c = amt / qty
         frt_c = frt / qty
