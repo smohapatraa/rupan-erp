@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
 import io
 from core import auth
 from core import sheets_db
@@ -81,7 +82,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ============================================================
-# HELPERS
+# HELPERS: EXCEL & REPORT DESIGNER STYLER
 # ============================================================
 def to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Report") -> bytes:
     buf = io.BytesIO()
@@ -89,17 +90,147 @@ def to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Report") -> bytes:
         df.to_excel(writer, index=False, sheet_name=sheet_name)
     return buf.getvalue()
 
-def style_cost_sheet(df: pd.DataFrame, fmt_dict: dict):
-    def highlight_total(row):
-        first_vals = f"{row.iloc[0]} {row.iloc[1] if len(row) > 1 else ''}".upper()
-        if any(k in first_vals for k in ["TOTAL", "MONTHLY", "PINE", "REG"]):
-            return [
-                "font-weight: 800; background-color: #e8f5e9; "
-                "color: #1b5e20; border-top: 2px solid #2e7d32; border-bottom: 2px solid #2e7d32;"
-            ] * len(row)
-        return [""] * len(row)
+def style_cost_sheet(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool = False):
+    """
+    Professional Excel-like grid designer:
+    - Dark green header with crisp grid borders
+    - Zebra striping for data rows
+    - Distinct Total & Category summary rows at bottom
+    - Red/Green variance coloring for Var vs Target
+    - Vertical section dividers
+    """
+    section_start_cols = {
+        "PURCHASE COST KG",
+        "PURCHASE AMT",
+        "PURCHASE AMT",
+        "Process loss %",
+        "PURCHASE/kg",
+    }
 
-    return df.style.format(fmt_dict, na_rep="").apply(highlight_total, axis=1)
+    def row_style(row):
+        styles = []
+        row_idx = int(row.name) if hasattr(row, "name") and str(row.name).isdigit() else 0
+        first = str(row.iloc[0]).strip().upper() if len(row) > 0 else ""
+        supplier_val = str(row.get("SUPPLIER", "")).strip().upper()
+        type_val = str(row.get("TYPE", "")).strip().upper()
+
+        # Identify summary rows
+        is_total = (
+            supplier_val == "TOTAL"
+            or first == "TOTAL"
+            or "GRAND TOTAL" in first
+        )
+        is_cat = (
+            supplier_val in {"PINE(WET)", "PINE(DRY)", "REG", "PINE", "PLY CHILKA", "RICE HUSK"}
+            or first in {"PINE(WET)", "PINE(DRY)", "REG", "PINE", "MONTHLY", "PLY CHILKA"}
+            or "PINE" in first and "TOTAL" not in first
+            or first == "REG"
+        )
+
+        # Base row style
+        if is_total:
+            base = (
+                "font-weight: 800 !important; "
+                "background-color: #c8e6c9 !important; "
+                "color: #064e3b !important; "
+                "border-top: 3px solid #065f46 !important; "
+                "border-bottom: 3px solid #065f46 !important; "
+                "font-size: 12.5px !important;"
+            )
+        elif is_cat:
+            base = (
+                "font-weight: 700 !important; "
+                "background-color: #e8f5e9 !important; "
+                "color: #065f46 !important; "
+                "border-top: 1.5px solid #10b981 !important; "
+            )
+        else:
+            # Zebra striping for normal data rows
+            base = (
+                "background-color: #f8fafc !important;"
+                if row_idx % 2 == 0
+                else "background-color: #ffffff !important;"
+            )
+
+        for col_idx, col_name in enumerate(df.columns):
+            val = row.iloc[col_idx]
+            style = base
+
+            # --- VARIANCE RED / GREEN ---
+            if col_name == "Var vs Target" and pd.notna(val):
+                try:
+                    v = float(val)
+                    if v > 0:
+                        # Cost > Target => RED (Bad)
+                        style = (
+                            "background-color: #fee2e2 !important; "
+                            "color: #b91c1c !important; "
+                            "font-weight: 800 !important; "
+                            "text-align: right !important;"
+                        )
+                    else:
+                        # Cost <= Target => GREEN (Okay)
+                        style = (
+                            "background-color: #dcfce7 !important; "
+                            "color: #166534 !important; "
+                            "font-weight: 800 !important; "
+                            "text-align: right !important;"
+                        )
+                except:
+                    pass
+
+            # --- TOTAL COST COLUMN HIGHLIGHT ---
+            elif is_supplier_sheet and col_name == "Total Cost (₹/kg)":
+                if is_total:
+                    style += " background-color: #a5d6a7 !important; color: #064e3b !important; font-weight: 800 !important;"
+                elif is_cat:
+                    style += " background-color: #d1fae5 !important; color: #065f46 !important; font-weight: 700 !important;"
+                else:
+                    style += " font-weight: 700 !important; color: #0f172a !important;"
+
+            # --- VERTICAL SECTION DIVIDERS ---
+            if col_name in section_start_cols:
+                style += " border-left: 2px solid #64748b !important;"
+
+            # --- RIGHT ALIGN NUMERIC ---
+            if col_name in fmt_dict and not any(k in col_name for k in ["EMPLOYEE", "SUPPLIER", "TYPE", "FARM", "Category"]):
+                style += " text-align: right !important;"
+
+            # Ensure grid borders on all cells
+            style += " border: 1px solid #cbd5e1 !important; padding: 6px 8px !important;"
+
+            styles.append(style)
+        return styles
+
+    styler = df.style.format(fmt_dict, na_rep="").apply(row_style, axis=1)
+    styler = styler.set_table_styles([
+        {
+            "selector": "table",
+            "props": [
+                ("border-collapse", "collapse"),
+                ("width", "100%"),
+                ("border", "1px solid #94a3b8"),
+            ],
+        },
+        {
+            "selector": "thead th",
+            "props": [
+                ("background-color", "#1e5631"),
+                ("color", "#ffffff"),
+                ("font-weight", "700"),
+                ("font-size", "11px"),
+                ("text-align", "center"),
+                ("border", "1px solid #0f381a"),
+                ("padding", "8px 6px"),
+                ("white-space", "normal"),
+            ],
+        },
+        {
+            "selector": "tbody tr:last-child td",
+            "props": [("border-bottom", "3px solid #065f46 !important")],
+        },
+    ])
+    return styler
 
 def classify_type(item_name, moisture_val=0, party_name=""):
     s = str(item_name).upper()
@@ -680,7 +811,12 @@ with tab3:
         if selected_farm == "All Farms":
             fmt3["FARM"] = "{}"
 
-        st.dataframe(style_cost_sheet(supp_display, fmt3), use_container_width=True, hide_index=True, height=520)
+        st.dataframe(
+            style_cost_sheet(supp_display, fmt3, is_supplier_sheet=True),
+            use_container_width=True,
+            hide_index=True,
+            height=560
+        )
         st.download_button("⬇️ Download Supplier Cost Sheet Excel", data=to_excel_bytes(supp_display, "Supplier Cost"), file_name="supplier_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
 # ------------------------------------------------------------
