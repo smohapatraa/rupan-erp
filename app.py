@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import io
+import html
 from core import auth
 from core import sheets_db
 import plotly.express as px
@@ -15,7 +16,7 @@ st.set_page_config(
 )
 
 # ============================================================
-# PREMIUM CUSTOM CSS
+# PREMIUM CUSTOM CSS + EXCEL GRID TABLE CSS
 # ============================================================
 st.markdown("""
 <style>
@@ -24,7 +25,7 @@ st.markdown("""
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
 
-    .stApp { background-color: #f4f7f6; }
+    .stApp { background-color: #f4f7f6 !important; }
     .block-container {
         padding-top: 1.5rem !important;
         padding-bottom: 2rem !important;
@@ -78,11 +79,100 @@ st.markdown("""
         box-shadow: 0 20px 40px rgba(0,0,0,0.08);
         border-top: 8px solid #2e7d32;
     }
+
+    /* ====== EXCEL-STYLE REPORT GRID ====== */
+    .excel-scroll {
+        width: 100%;
+        overflow-x: auto;
+        background: #ffffff;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+        margin-bottom: 14px;
+    }
+    table.excel-grid {
+        width: 100%;
+        border-collapse: collapse;
+        font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+        font-size: 12.5px;
+        color: #0f172a;
+        background: #ffffff;
+    }
+    table.excel-grid thead th {
+        position: sticky;
+        top: 0;
+        background: #1e5631;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 11.5px;
+        text-align: center;
+        padding: 10px 8px;
+        border: 1px solid #0f381a;
+        white-space: normal;
+        min-width: 85px;
+        line-height: 1.25;
+    }
+    table.excel-grid tbody td {
+        padding: 7px 9px;
+        border: 1px solid #cbd5e1;
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+    table.excel-grid tbody tr:nth-child(even) td {
+        background-color: #f8fafc;
+    }
+    table.excel-grid tbody tr:hover td {
+        background-color: #eef6f0 !important;
+    }
+    /* Section dividers */
+    td.sec-div, th.sec-div {
+        border-left: 2.5px solid #64748b !important;
+    }
+    /* Summary rows */
+    tr.row-total td {
+        background-color: #c8e6c9 !important;
+        color: #064e3b !important;
+        font-weight: 800 !important;
+        font-size: 13px !important;
+        border-top: 3px solid #065f46 !important;
+        border-bottom: 3px solid #065f46 !important;
+    }
+    tr.row-cat td {
+        background-color: #e8f5e9 !important;
+        color: #065f46 !important;
+        font-weight: 700 !important;
+        border-top: 2px solid #10b981 !important;
+    }
+    /* Highlight Total Cost column */
+    td.col-totalcost {
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        background-color: #f1f8e9 !important;
+    }
+    tr.row-total td.col-totalcost {
+        background-color: #a5d6a7 !important;
+        color: #064e3b !important;
+    }
+    /* Variance cells */
+    td.var-bad {
+        background-color: #fee2e2 !important;
+        color: #b91c1c !important;
+        font-weight: 800 !important;
+        text-align: right;
+    }
+    td.var-ok {
+        background-color: #dcfce7 !important;
+        color: #166534 !important;
+        font-weight: 800 !important;
+        text-align: right;
+    }
+    td.num { text-align: right; }
+    td.txt { text-align: left; }
 </style>
 """, unsafe_allow_html=True)
 
 # ============================================================
-# HELPERS: EXCEL & REPORT DESIGNER STYLER
+# HELPERS
 # ============================================================
 def to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Report") -> bytes:
     buf = io.BytesIO()
@@ -90,147 +180,94 @@ def to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Report") -> bytes:
         df.to_excel(writer, index=False, sheet_name=sheet_name)
     return buf.getvalue()
 
-def style_cost_sheet(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool = False):
-    """
-    Professional Excel-like grid designer:
-    - Dark green header with crisp grid borders
-    - Zebra striping for data rows
-    - Distinct Total & Category summary rows at bottom
-    - Red/Green variance coloring for Var vs Target
-    - Vertical section dividers
-    """
-    section_start_cols = {
-        "PURCHASE COST KG",
-        "PURCHASE AMT",
-        "PURCHASE AMT",
-        "Process loss %",
-        "PURCHASE/kg",
-    }
+SECTION_START_COLS = {
+    "PURCHASE COST KG",
+    "PURCHASE AMT",
+    "Process loss %",
+    "PURCHASE/kg",
+    "Purchase Amt",
+}
 
-    def row_style(row):
-        styles = []
-        row_idx = int(row.name) if hasattr(row, "name") and str(row.name).isdigit() else 0
-        first = str(row.iloc[0]).strip().upper() if len(row) > 0 else ""
-        supplier_val = str(row.get("SUPPLIER", "")).strip().upper()
-        type_val = str(row.get("TYPE", "")).strip().upper()
+SUMMARY_LABELS = {
+    "TOTAL", "GRAND TOTAL", "MONTHLY",
+    "PINE(WET)", "PINE(DRY)", "REG", "PINE",
+    "PLY CHILKA", "RICE HUSK"
+}
 
-        # Identify summary rows
-        is_total = (
-            supplier_val == "TOTAL"
-            or first == "TOTAL"
-            or "GRAND TOTAL" in first
+def format_cell_value(val, col_name, fmt_dict):
+    if pd.isna(val):
+        return ""
+    if col_name in fmt_dict:
+        fmt = fmt_dict[col_name]
+        try:
+            if fmt == "{}":
+                return str(val)
+            return fmt.format(val)
+        except Exception:
+            return str(val)
+    if isinstance(val, (float, np.floating)):
+        return f"{val:,.2f}"
+    return html.escape(str(val))
+
+def render_excel_table(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool = False):
+    cols = list(df.columns)
+
+    ths = []
+    for c in cols:
+        div_cls = " sec-div" if c in SECTION_START_COLS else ""
+        ths.append(f'<th class="{div_cls.strip()}">{html.escape(str(c))}</th>')
+    thead = f"<thead><tr>{''.join(ths)}</tr></thead>"
+
+    body_rows = []
+    for _, row in df.iterrows():
+        # Detect summary row
+        first_val = str(row.iloc[0]).strip().upper() if len(row) > 0 else ""
+        sup_val = str(row.get("SUPPLIER", "")).strip().upper()
+        row_label = sup_val if sup_val else first_val
+
+        is_total = row_label in {"TOTAL", "GRAND TOTAL", "MONTHLY"} or "GRAND TOTAL" in first_val
+        is_cat = (not is_total) and (
+            row_label in SUMMARY_LABELS
+            or any(row_label.startswith(x) for x in ["PINE", "REG", "PLY"])
         )
-        is_cat = (
-            supplier_val in {"PINE(WET)", "PINE(DRY)", "REG", "PINE", "PLY CHILKA", "RICE HUSK"}
-            or first in {"PINE(WET)", "PINE(DRY)", "REG", "PINE", "MONTHLY", "PLY CHILKA"}
-            or "PINE" in first and "TOTAL" not in first
-            or first == "REG"
-        )
 
-        # Base row style
-        if is_total:
-            base = (
-                "font-weight: 800 !important; "
-                "background-color: #c8e6c9 !important; "
-                "color: #064e3b !important; "
-                "border-top: 3px solid #065f46 !important; "
-                "border-bottom: 3px solid #065f46 !important; "
-                "font-size: 12.5px !important;"
-            )
-        elif is_cat:
-            base = (
-                "font-weight: 700 !important; "
-                "background-color: #e8f5e9 !important; "
-                "color: #065f46 !important; "
-                "border-top: 1.5px solid #10b981 !important; "
-            )
-        else:
-            # Zebra striping for normal data rows
-            base = (
-                "background-color: #f8fafc !important;"
-                if row_idx % 2 == 0
-                else "background-color: #ffffff !important;"
-            )
+        tr_cls = "row-total" if is_total else ("row-cat" if is_cat else "")
 
-        for col_idx, col_name in enumerate(df.columns):
-            val = row.iloc[col_idx]
-            style = base
+        tds = []
+        for c in cols:
+            val = row[c]
+            txt = format_cell_value(val, c, fmt_dict)
 
-            # --- VARIANCE RED / GREEN ---
-            if col_name == "Var vs Target" and pd.notna(val):
+            classes = []
+            if c in SECTION_START_COLS:
+                classes.append("sec-div")
+
+            # Numeric alignment
+            is_text_col = c in {"EMPLOYEE", "SUPPLIER", "TYPE", "FARM", "Category"}
+            if not is_text_col:
+                classes.append("num")
+            else:
+                classes.append("txt")
+
+            # Total Cost column highlight
+            if is_supplier_sheet and c == "Total Cost (₹/kg)":
+                classes.append("col-totalcost")
+
+            # Variance red/green
+            if c == "Var vs Target" and pd.notna(val):
                 try:
                     v = float(val)
-                    if v > 0:
-                        # Cost > Target => RED (Bad)
-                        style = (
-                            "background-color: #fee2e2 !important; "
-                            "color: #b91c1c !important; "
-                            "font-weight: 800 !important; "
-                            "text-align: right !important;"
-                        )
-                    else:
-                        # Cost <= Target => GREEN (Okay)
-                        style = (
-                            "background-color: #dcfce7 !important; "
-                            "color: #166534 !important; "
-                            "font-weight: 800 !important; "
-                            "text-align: right !important;"
-                        )
-                except:
+                    classes.append("var-bad" if v > 0 else "var-ok")
+                except Exception:
                     pass
 
-            # --- TOTAL COST COLUMN HIGHLIGHT ---
-            elif is_supplier_sheet and col_name == "Total Cost (₹/kg)":
-                if is_total:
-                    style += " background-color: #a5d6a7 !important; color: #064e3b !important; font-weight: 800 !important;"
-                elif is_cat:
-                    style += " background-color: #d1fae5 !important; color: #065f46 !important; font-weight: 700 !important;"
-                else:
-                    style += " font-weight: 700 !important; color: #0f172a !important;"
+            cls_str = " ".join(classes).strip()
+            tds.append(f'<td class="{cls_str}">{txt}</td>')
+        body_rows.append(f'<tr class="{tr_cls}">{"".join(tds)}</tr>')
 
-            # --- VERTICAL SECTION DIVIDERS ---
-            if col_name in section_start_cols:
-                style += " border-left: 2px solid #64748b !important;"
-
-            # --- RIGHT ALIGN NUMERIC ---
-            if col_name in fmt_dict and not any(k in col_name for k in ["EMPLOYEE", "SUPPLIER", "TYPE", "FARM", "Category"]):
-                style += " text-align: right !important;"
-
-            # Ensure grid borders on all cells
-            style += " border: 1px solid #cbd5e1 !important; padding: 6px 8px !important;"
-
-            styles.append(style)
-        return styles
-
-    styler = df.style.format(fmt_dict, na_rep="").apply(row_style, axis=1)
-    styler = styler.set_table_styles([
-        {
-            "selector": "table",
-            "props": [
-                ("border-collapse", "collapse"),
-                ("width", "100%"),
-                ("border", "1px solid #94a3b8"),
-            ],
-        },
-        {
-            "selector": "thead th",
-            "props": [
-                ("background-color", "#1e5631"),
-                ("color", "#ffffff"),
-                ("font-weight", "700"),
-                ("font-size", "11px"),
-                ("text-align", "center"),
-                ("border", "1px solid #0f381a"),
-                ("padding", "8px 6px"),
-                ("white-space", "normal"),
-            ],
-        },
-        {
-            "selector": "tbody tr:last-child td",
-            "props": [("border-bottom", "3px solid #065f46 !important")],
-        },
-    ])
-    return styler
+    tbody = f"<tbody>{''.join(body_rows)}</tbody>"
+    html_table = f'<div class="excel-scroll"><table class="excel-grid">{thead}{tbody}</table></div>'
+    st.markdown(html_table, unsafe_allow_html=True)
 
 def classify_type(item_name, moisture_val=0, party_name=""):
     s = str(item_name).upper()
@@ -392,7 +429,7 @@ if fdf.empty:
 with st.expander("⚙️ Cost Parameters, Lookup Rates & Own Vehicle Rules (Editable)", expanded=False):
     pc1, pc2, pc3, pc4 = st.columns(4)
     with pc1:
-        apply_own_veh = st.checkbox("Apply Own Vehicle Allowance", value=True)
+        apply_own_veh = st.checkbox("Apply Own Vehicle Allowance", value=False, help="Uncheck if Transportation Amount already includes own vehicle cost.")
         own_truck_rate = st.number_input("Own Truck (By Vehicle) ₹", value=8000.0, step=500.0)
     with pc2:
         own_pickup_rate = st.number_input("Own Pick-up (Self Pickup) ₹", value=1000.0, step=100.0)
@@ -422,11 +459,12 @@ def get_param(t):
     p = param_map.get(t, {"Target (₹/kg)": 0.0, "Process Loss %": 0.0, "Drying Cost (₹/kg)": 0.0})
     return float(p["Target (₹/kg)"]), float(p["Process Loss %"]), float(p["Drying Cost (₹/kg)"])
 
-# Add Own Vehicle allowance to header fdf
+# Add Own Vehicle allowance & consistent Landed Amount
 fdf["Own Veh Cost"] = fdf["Transport Type"].apply(
     lambda x: calc_own_veh_cost(x, own_truck_rate, own_pickup_rate, apply_own_veh)
 )
 fdf["Total Freight"] = fdf["Transportation Amount"] + fdf["Own Veh Cost"]
+fdf["Landed Amount"] = fdf["Amount"] + fdf["Total Freight"] + fdf["Other Charges"]
 
 st.caption(
     f"Showing **{len(fdf):,}** purchases | Farm: **{selected_farm}** | Period: **{selected_month} {selected_year}**"
@@ -448,18 +486,18 @@ tab1, tab2, tab3, tab4 = st.tabs([
 # ------------------------------------------------------------
 with tab1:
     total_qty = fdf["Qty"].sum()
-    total_cost = fdf["Total amount"].sum()
+    total_landed = fdf["Landed Amount"].sum()
     total_pur = fdf["Amount"].sum()
     total_frt = fdf["Total Freight"].sum()
     total_oth = fdf["Other Charges"].sum()
     avg_moisture = (fdf["Moisture %"] * fdf["Qty"]).sum() / total_qty if total_qty > 0 else 0
     dry_qty = total_qty * (1 - (avg_moisture / 100))
-    avg_dry_cost = total_cost / dry_qty if dry_qty > 0 else 0
+    avg_dry_cost = total_landed / dry_qty if dry_qty > 0 else 0
 
     k1, k2, k3, k4, k5 = st.columns(5)
     with k1: st.metric("📦 Total Qty (MT)", f"{total_qty/1000:,.2f}")
     with k2: st.metric("🌿 Dry Qty (MT)", f"{dry_qty/1000:,.2f}")
-    with k3: st.metric("💰 Total Landed (₹)", f"₹{total_cost/100000:,.2f} L")
+    with k3: st.metric("💰 Total Landed (₹)", f"₹{total_landed/100000:,.2f} L")
     with k4: st.metric("💧 Avg Moisture", f"{avg_moisture:.2f}%")
     with k5: st.metric("🎯 Effective Dry Cost/kg", f"₹{avg_dry_cost:,.2f}")
 
@@ -470,13 +508,13 @@ with tab1:
         trend_df = fdf.dropna(subset=["Date"]).copy()
         if not trend_df.empty:
             trend_df["Month_Year"] = trend_df["Date"].dt.strftime("%b %Y")
-            tg = trend_df.groupby("Month_Year").agg(Cost=("Total amount", "sum")).reset_index()
+            tg = trend_df.groupby("Month_Year").agg(Cost=("Landed Amount", "sum")).reset_index()
             fig = px.area(tg, x="Month_Year", y="Cost", title="Spend by Month", markers=True, color_discrete_sequence=["#2e7d32"])
             fig.update_layout(plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", xaxis_title="", yaxis_title="Amount (₹)", margin=dict(l=0, r=0, t=30, b=0))
             st.plotly_chart(fig, use_container_width=True)
     with c2:
         st.markdown("#### Farm Distribution")
-        farm_df = fdf.groupby("Farm Name").agg(Qty=("Qty", "sum"), Amount=("Total amount", "sum")).reset_index()
+        farm_df = fdf.groupby("Farm Name").agg(Qty=("Qty", "sum"), Amount=("Landed Amount", "sum")).reset_index()
         if not farm_df.empty:
             fig = px.pie(farm_df, values="Qty", names="Farm Name", hole=0.6, color_discrete_sequence=px.colors.sequential.Greens_r)
             fig.update_layout(margin=dict(l=0, r=0, t=30, b=0), plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)")
@@ -493,11 +531,11 @@ with tab1:
         p_amt = grp["Amount"].sum()
         f_amt = grp["Total Freight"].sum()
         o_amt = grp["Other Charges"].sum()
-        t_amt = grp["Total amount"].sum()
+        t_amt = grp["Landed Amount"].sum()
         dry_q = q * (1 - m / 100)
         farm_rows.append({
             "Farm": farm, "Purchases": len(grp),
-            "Qty (MT)": q / 1000, "Dry Qty (MT)": dry_q / 1000, "Moisture %": m,
+            "Qty (MT)": q / 1000, "Dry Qty (MT)": dry_q / 1000, "Moisture %": m / 100.0,
             "Purchase Amt": p_amt, "Freight Amt": f_amt, "Other Charges": o_amt,
             "Total Landed Amt": t_amt, "Avg Cost/kg": t_amt / q,
             "Dry Cost/kg": t_amt / dry_q if dry_q > 0 else 0
@@ -507,18 +545,18 @@ with tab1:
         g_dry = total_qty * (1 - avg_moisture / 100)
         grand_total = {
             "Farm": "GRAND TOTAL", "Purchases": len(fdf),
-            "Qty (MT)": total_qty / 1000, "Dry Qty (MT)": g_dry / 1000, "Moisture %": avg_moisture,
+            "Qty (MT)": total_qty / 1000, "Dry Qty (MT)": g_dry / 1000, "Moisture %": avg_moisture / 100.0,
             "Purchase Amt": total_pur, "Freight Amt": total_frt, "Other Charges": total_oth,
-            "Total Landed Amt": total_cost, "Avg Cost/kg": total_cost / total_qty if total_qty > 0 else 0,
-            "Dry Cost/kg": total_cost / g_dry if g_dry > 0 else 0
+            "Total Landed Amt": total_landed, "Avg Cost/kg": total_landed / total_qty if total_qty > 0 else 0,
+            "Dry Cost/kg": total_landed / g_dry if g_dry > 0 else 0
         }
         fdf_sum = pd.concat([fdf_sum, pd.DataFrame([grand_total])], ignore_index=True)
         fmt1 = {
-            "Purchases": "{:,.0f}", "Qty (MT)": "{:,.2f}", "Dry Qty (MT)": "{:,.2f}", "Moisture %": "{:.2f}%",
+            "Purchases": "{:,.0f}", "Qty (MT)": "{:,.2f}", "Dry Qty (MT)": "{:,.2f}", "Moisture %": "{:.2%}",
             "Purchase Amt": "₹{:,.2f}", "Freight Amt": "₹{:,.2f}", "Other Charges": "₹{:,.2f}",
             "Total Landed Amt": "₹{:,.2f}", "Avg Cost/kg": "₹{:.2f}", "Dry Cost/kg": "₹{:.2f}"
         }
-        st.dataframe(style_cost_sheet(fdf_sum, fmt1), use_container_width=True, hide_index=True)
+        render_excel_table(fdf_sum, fmt1)
         st.download_button("⬇️ Download Executive Summary Excel", data=to_excel_bytes(fdf_sum, "Exec Summary"), file_name="executive_summary.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
 # ------------------------------------------------------------
@@ -590,7 +628,7 @@ with tab2:
             "TOTAL COST PER KG": "₹{:.2f}",
             "TOTAL COST / KG W/O MOISTURE": "₹{:.2f}"
         }
-        st.dataframe(style_cost_sheet(emp_df, fmt2), use_container_width=True, hide_index=True, height=420)
+        render_excel_table(emp_df, fmt2)
         st.download_button("⬇️ Download Employee Cost Sheet Excel", data=to_excel_bytes(emp_df, "Employee Cost"), file_name="employee_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
     else:
         st.info("No employee data for this filter.")
@@ -811,20 +849,15 @@ with tab3:
         if selected_farm == "All Farms":
             fmt3["FARM"] = "{}"
 
-        st.dataframe(
-            style_cost_sheet(supp_display, fmt3, is_supplier_sheet=True),
-            use_container_width=True,
-            hide_index=True,
-            height=560
-        )
+        render_excel_table(supp_display, fmt3, is_supplier_sheet=True)
         st.download_button("⬇️ Download Supplier Cost Sheet Excel", data=to_excel_bytes(supp_display, "Supplier Cost"), file_name="supplier_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
 # ------------------------------------------------------------
-# TAB 4: MONTHLY P&L BREAKDOWN
+# TAB 4: MONTHLY P&L BREAKDOWN (Fixed Landed Cost Math)
 # ------------------------------------------------------------
 with tab4:
     st.markdown("### 📅 Monthly P&L Breakdown")
-    st.caption("Summary by Supplier with bottom-line totals.")
+    st.caption("Summary by Supplier with bottom-line totals and consistent landed cost (Purchase + Freight + Other).")
 
     supp_rows = []
     for (farm, party), group in fdf.groupby(["Farm Name", "Party name"]):
@@ -835,13 +868,13 @@ with tab4:
         amt = group["Amount"].sum()
         frt = group["Total Freight"].sum()
         oth = group["Other Charges"].sum()
-        tot_amt = group["Total amount"].sum()
-        moist = (group["Moisture %"] * group["Qty"]).sum() / qty
+        landed_amt = amt + frt + oth
+        moist = (group["Moisture %"] * group["Qty"]).sum() / qty  # in %
 
         pur_c = amt / qty
         frt_c = frt / qty
         oth_c = oth / qty
-        tot_c = tot_amt / qty
+        tot_c = pur_c + frt_c + oth_c
         dry_c = tot_c / (1 - moist / 100) if moist < 100 else 0
         dry_wt = qty * (1 - moist / 100) / 1000
 
@@ -857,7 +890,7 @@ with tab4:
             "PURCHASE AMT": amt,
             "FRT AMT": frt,
             "OTHER AMT": oth,
-            "TOTAL LANDED AMT": tot_amt,
+            "TOTAL LANDED AMT": landed_amt,
             "Dry Wt (Tonne)": dry_wt
         }
         if selected_farm == "All Farms":
@@ -871,13 +904,13 @@ with tab4:
         tot_pur = fdf["Amount"].sum()
         tot_frt = fdf["Total Freight"].sum()
         tot_oth = fdf["Other Charges"].sum()
-        tot_landed = fdf["Total amount"].sum()
+        tot_landed = tot_pur + tot_frt + tot_oth
         tot_dry_wt = tot_qty * (1 - tot_moist_raw / 100) / 1000
 
         tot_pur_kg = tot_pur / tot_qty if tot_qty > 0 else 0
         tot_frt_kg = tot_frt / tot_qty if tot_qty > 0 else 0
         tot_oth_kg = tot_oth / tot_qty if tot_qty > 0 else 0
-        tot_all_kg = tot_landed / tot_qty if tot_qty > 0 else 0
+        tot_all_kg = tot_pur_kg + tot_frt_kg + tot_oth_kg
         tot_eff = tot_all_kg / (1 - tot_moist_raw / 100) if tot_moist_raw < 100 else 0
 
         total_row = {
@@ -917,7 +950,7 @@ with tab4:
         if selected_farm == "All Farms":
             fmt4["FARM"] = "{}"
 
-        st.dataframe(style_cost_sheet(mdf_display, fmt4), use_container_width=True, hide_index=True)
+        render_excel_table(mdf_display, fmt4)
         st.download_button("⬇️ Download Monthly P&L Excel", data=to_excel_bytes(mdf_display, "Monthly P&L"), file_name=f"monthly_pl_{selected_month}_{selected_year}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
     else:
         st.info("No detailed breakdown available for this filter.")
