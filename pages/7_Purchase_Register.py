@@ -7,7 +7,7 @@ from core import auth
 auth.require_login()
 user = auth.current_user()
 
-st.title("📊 Purchase Register")
+st.title("📋 Purchase Register")
 
 # 1. Load Data
 with st.spinner("Loading purchases..."):
@@ -30,29 +30,36 @@ st.subheader("Filters")
 c1, c2, c3 = st.columns(3)
 with c1: search_inv = st.text_input("Search Invoice No", "")
 with c2: search_party = st.text_input("Search Party Name", "")
-with c3: search_month = st.selectbox("Month", ["All", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"])
+with c3: search_month = st.selectbox(
+    "Month",
+    ["All", "January", "February", "March", "April", "May", "June",
+     "July", "August", "September", "October", "November", "December"]
+)
 
-# Apply filters
 filtered_df = df.copy()
-if search_inv: filtered_df = filtered_df[filtered_df["Invoice no"].str.contains(search_inv, case=False, na=False)]
-if search_party: filtered_df = filtered_df[filtered_df["Party name"].str.contains(search_party, case=False, na=False)]
-if search_month != "All": filtered_df = filtered_df[filtered_df["Month"] == search_month]
+if search_inv:
+    filtered_df = filtered_df[filtered_df["Invoice no"].astype(str).str.contains(search_inv, case=False, na=False)]
+if search_party:
+    filtered_df = filtered_df[filtered_df["Party name"].astype(str).str.contains(search_party, case=False, na=False)]
+if search_month != "All":
+    filtered_df = filtered_df[filtered_df["Month"] == search_month]
 
 # 3. Display Table
 st.write(f"Showing {len(filtered_df)} records")
-display_cols = ["Purchase ID", "Date", "Invoice no", "Party name", "Item", "Qty", "Total amount"]
-st.dataframe(filtered_df[display_cols], use_container_width=True, hide_index=True)
+display_cols = ["Purchase ID", "Date", "Invoice no", "Party name", "Farm Name", "Item", "Qty", "Transportation Amount", "Total amount"]
+valid_cols = [c for c in display_cols if c in filtered_df.columns]
+st.dataframe(filtered_df[valid_cols], use_container_width=True, hide_index=True)
 
 st.divider()
 
 # 4. View & Edit Invoice
-st.subheader("Manage Invoice")
+st.subheader("View / Edit Invoice")
 selected_inv = st.selectbox("Select Purchase ID", [""] + filtered_df["Purchase ID"].tolist())
 
 if selected_inv:
     row = next((p for p in purchases if p["Purchase ID"] == selected_inv), None)
     existing_items = [i for i in purchase_items if str(i.get("Purchase ID")) == str(selected_inv)]
-    
+
     tab_view, tab_edit = st.tabs(["📄 View Details", "✏️ Edit Invoice"])
 
     # ==========================================
@@ -62,23 +69,29 @@ if selected_inv:
         col1, col2 = st.columns([2, 1])
         with col1:
             st.write(f"**Invoice No:** {row.get('Invoice no')}")
-            st.write(f"**Date:** {row.get('Date')}")
-            st.write(f"**Party:** {row.get('Party name')}")
-            st.write(f"**Farm:** {row.get('Farm Name')}")
+            st.write(f"**Date:** {row.get('Date')} | **Month:** {row.get('Month')} {row.get('Year')}")
+            st.write(f"**Party:** {row.get('Party name')} | **Farm:** {row.get('Farm Name')}")
             st.write(f"**Employee:** {row.get('Employee Name')}")
+            st.write(f"**Transport Type:** {row.get('Transport Type')} | **Vehicle No:** {row.get('Vehicle No')}")
+            st.write(f"**Transporter:** {row.get('Transporter Name')}")
+            st.write(f"**Starting Km:** {row.get('Starting Km')} | **End Km:** {row.get('End Km')} | **Km Covered:** {row.get('Km covered')}")
+            st.write(f"**Transportation Amount:** ₹ {float(row.get('Transportation Amount', 0) or 0):,.2f}")
+            st.write(f"**Other Charges:** ₹ {float(row.get('Other Charges', 0) or 0):,.2f}")
             st.write(f"**Total Amount:** ₹ {float(row.get('Total amount', 0) or 0):,.2f}")
             if row.get("Invoice Link"):
                 st.markdown(f"[📄 View Invoice Document]({row['Invoice Link']})")
-            
+            else:
+                st.write("No invoice attached.")
+
             st.write("**Line Items:**")
             if existing_items:
                 df_items = pd.DataFrame(existing_items)
-                possible_cols = ["Item", "Qty", "Unit", "price", "Moisture %", "Actual Qty", "Total amount"]
+                possible_cols = ["Item", "Qty", "Unit", "price", "Moisture %", "Moisture Qty", "Actual Qty", "Amount", "CGST", "SGST", "IGST", "Total amount"]
                 display_cols = [c for c in possible_cols if c in df_items.columns]
                 st.dataframe(df_items[display_cols], hide_index=True, use_container_width=True)
             else:
-                st.warning("No line items found.")
-                
+                st.warning("No line items found for this Purchase ID.")
+
         with col2:
             st.warning("⚠️ Danger Zone")
             st.write("Deleting a purchase will also delete its line items.")
@@ -89,63 +102,151 @@ if selected_inv:
                     for i in existing_items:
                         if "Line ID" in i:
                             sheets_db.delete_row("purchase_items", i["Line ID"], user_id=user["User ID"], hard=True)
-                st.success("Invoice deleted!")
                 st.cache_data.clear()
+                st.success("Invoice deleted successfully!")
                 st.rerun()
 
     # ==========================================
-    # TAB 2: EDIT INVOICE (Header + Items)
+    # TAB 2: EDIT INVOICE (All Header + Line Fields)
     # ==========================================
     with tab_edit:
         with st.form("edit_entire_invoice"):
             st.markdown("### 1. Header Details")
-            hc1, hc2, hc3, hc4 = st.columns(4)
-            
-            try: existing_date = pd.to_datetime(row.get("Date")).date()
-            except: existing_date = date.today()
 
-            with hc1: edit_date = st.date_input("Date", value=existing_date)
-            with hc2: edit_inv_no = st.text_input("Invoice No", value=row.get("Invoice no", ""))
-            with hc3: 
+            # Row 1: Date, Invoice No, Party, Farm
+            hc1, hc2, hc3, hc4 = st.columns(4)
+            try:
+                existing_date = pd.to_datetime(row.get("Date")).date()
+            except Exception:
+                existing_date = date.today()
+
+            with hc1:
+                edit_date = st.date_input("Date", value=existing_date)
+
+            with hc2:
+                edit_inv_no = st.text_input("Invoice No", value=str(row.get("Invoice no", "") or ""))
+
+            with hc3:
                 party_list = list(parties.keys())
-                default_party = party_list.index(row.get("Party name")) if row.get("Party name") in party_list else 0
-                edit_party = st.selectbox("Party Name", party_list, index=default_party)
+                cur_party = str(row.get("Party name", "") or "").strip()
+                default_party = party_list.index(cur_party) if cur_party in party_list else 0
+                edit_party = st.selectbox("Party Name", party_list, index=default_party) if party_list else st.text_input("Party Name", value=cur_party)
+
             with hc4:
                 farm_list = ["None"] + list(farms.keys())
-                default_farm = farm_list.index(row.get("Farm Name")) if row.get("Farm Name") in farm_list else 0
+                cur_farm = str(row.get("Farm Name", "") or "").strip()
+                default_farm = farm_list.index(cur_farm) if cur_farm in farm_list else 0
                 edit_farm = st.selectbox("Farm Name", farm_list, index=default_farm)
 
+            # Row 2: Employee, Transport Type, Vehicle No, Transporter
             hc5, hc6, hc7, hc8 = st.columns(4)
             with hc5:
-                emp_list = list(employees.keys())
-                default_emp = emp_list.index(row.get("Employee Name")) if row.get("Employee Name") in emp_list else 0
+                emp_list = list(employees.keys()) or ["N/A"]
+                cur_emp = str(row.get("Employee Name", "") or "").strip()
+                default_emp = emp_list.index(cur_emp) if cur_emp in emp_list else 0
                 edit_emp = st.selectbox("Employee Name", emp_list, index=default_emp)
-            with hc6: edit_vehicle = st.text_input("Vehicle No", value=row.get("Vehicle No", ""))
-            with hc7:
-                trans_list = ["None"] + list(transporters.keys())
-                default_trans = trans_list.index(row.get("Transporter Name")) if row.get("Transporter Name") in trans_list else 0
-                edit_trans = st.selectbox("Transporter Name", trans_list, index=default_trans)
-            with hc8: edit_other_chg = st.number_input("Other Charges (₹)", value=float(row.get("Other Charges", 0) or 0), step=1.0)
 
+            with hc6:
+                transport_types = ["By Vehicle", "By Transporter", "Self Pickup"]
+                cur_tt = str(row.get("Transport Type", "") or "").strip()
+                default_tt = transport_types.index(cur_tt) if cur_tt in transport_types else 0
+                edit_transport_type = st.selectbox("Transport Type", transport_types, index=default_tt)
+
+            with hc7:
+                edit_vehicle = st.text_input("Vehicle No", value=str(row.get("Vehicle No", "") or ""))
+
+            with hc8:
+                trans_list = ["None"] + list(transporters.keys())
+                cur_trans = str(row.get("Transporter Name", "") or "").strip()
+                default_trans = trans_list.index(cur_trans) if cur_trans in trans_list else 0
+                edit_trans = st.selectbox("Transporter Name", trans_list, index=default_trans)
+
+            # Row 3: Starting Km, End Km, Km Covered, Places Visited
+            hc9, hc10, hc11, hc12 = st.columns(4)
+            with hc9:
+                edit_start_km = st.number_input(
+                    "Starting Km",
+                    value=float(row.get("Starting Km", 0) or 0),
+                    min_value=0.0, step=1.0
+                )
+            with hc10:
+                edit_end_km = st.number_input(
+                    "End Km",
+                    value=float(row.get("End Km", 0) or 0),
+                    min_value=0.0, step=1.0
+                )
+            with hc11:
+                default_km_cov = float(row.get("Km covered", 0) or 0)
+                edit_km_covered = st.number_input(
+                    "Km Covered",
+                    value=default_km_cov,
+                    min_value=0.0, step=1.0
+                )
+            with hc12:
+                edit_places = st.text_input("Places Visited", value=str(row.get("Places Visited", "") or ""))
+
+            # Row 4: Transportation Amount, Other Charges, Invoice Link
+            hc13, hc14, hc15 = st.columns([1, 1, 2])
+            with hc13:
+                edit_transport_amt = st.number_input(
+                    "Transportation Amount (₹)",
+                    value=float(row.get("Transportation Amount", 0) or 0),
+                    min_value=0.0, step=100.0,
+                    help="Enter total freight/transportation charges for this invoice."
+                )
+            with hc14:
+                edit_other_chg = st.number_input(
+                    "Other Charges (₹)",
+                    value=float(row.get("Other Charges", 0) or 0),
+                    min_value=0.0, step=1.0
+                )
+            with hc15:
+                edit_link = st.text_input("Invoice Link", value=str(row.get("Invoice Link", "") or ""))
+
+            # ------------------------------------------------------------
+            # 2. Line Items
+            # ------------------------------------------------------------
             st.markdown("### 2. Line Items")
-            st.write("Edit the table below. You can add/remove rows or change Qty/Price.")
-            
-            # Prepare items for editor
+            st.write("Edit the table below. You can add/remove rows or change Qty/Price/Amount.")
+
             if existing_items:
-                edit_items_df = pd.DataFrame(existing_items)
-                # Rename columns for display
-                edit_items_df = edit_items_df.rename(columns={
-                    "Item": "Item", "Qty": "Qty", "Moisture %": "Moisture %",
-                    "price": "Price (₹)", "Amount": "Amount (₹)", "CGST": "CGST (₹)", 
-                    "SGST": "SGST (₹)", "IGST": "IGST (₹)", "Total amount": "Line Total (₹)"
-                })
-                # Add Calc Basis (default to By Price for existing)
-                edit_items_df["Calc Basis"] = "By Price"
+                edit_rows = []
+                for li in existing_items:
+                    amt_val = float(pd.to_numeric(li.get("Amount"), errors="coerce") or 0)
+                    cgst_amt = float(pd.to_numeric(li.get("CGST"), errors="coerce") or 0)
+                    sgst_amt = float(pd.to_numeric(li.get("SGST"), errors="coerce") or 0)
+                    igst_amt = float(pd.to_numeric(li.get("IGST"), errors="coerce") or 0)
+
+                    cgst_pct = (cgst_amt / amt_val * 100.0) if amt_val > 0 else 0.0
+                    sgst_pct = (sgst_amt / amt_val * 100.0) if amt_val > 0 else 0.0
+                    igst_pct = (igst_amt / amt_val * 100.0) if amt_val > 0 else 0.0
+
+                    edit_rows.append({
+                        "Calc Basis": "By Price",
+                        "Item": str(li.get("Item", "") or "").strip(),
+                        "Qty": float(pd.to_numeric(li.get("Qty"), errors="coerce") or 0),
+                        "Unit": str(li.get("Unit", "") or "Kg"),
+                        "Moisture %": float(pd.to_numeric(li.get("Moisture %"), errors="coerce") or 0),
+                        "Price (₹)": float(pd.to_numeric(li.get("price"), errors="coerce") or 0),
+                        "Amount (₹)": amt_val,
+                        "CGST %": round(cgst_pct, 2),
+                        "SGST %": round(sgst_pct, 2),
+                        "IGST %": round(igst_pct, 2),
+                    })
+                edit_items_df = pd.DataFrame(edit_rows)
             else:
+                first_item = list(items_master.keys())[0] if items_master else ""
                 edit_items_df = pd.DataFrame([{
-                    "Calc Basis": "By Price", "Item": list(items_master.keys())[0], "Qty": 1.0, 
-                    "Moisture %": 0.0, "Price (₹)": 0.0, "Amount (₹)": 0.0, 
-                    "CGST (₹)": 0.0, "SGST (₹)": 0.0, "IGST (₹)": 0.0, "Line Total (₹)": 0.0
+                    "Calc Basis": "By Price",
+                    "Item": first_item,
+                    "Qty": 1.0,
+                    "Unit": items_master.get(first_item, {}).get("Unit", "Kg") if first_item else "Kg",
+                    "Moisture %": 0.0,
+                    "Price (₹)": 0.0,
+                    "Amount (₹)": 0.0,
+                    "CGST %": 0.0,
+                    "SGST %": 0.0,
+                    "IGST %": 0.0
                 }])
 
             edited_items = st.data_editor(
@@ -156,41 +257,51 @@ if selected_inv:
                     "Calc Basis": st.column_config.SelectboxColumn("Calc Basis", options=["By Price", "By Amount"], required=True),
                     "Item": st.column_config.SelectboxColumn("Item", options=list(items_master.keys()), required=True),
                     "Qty": st.column_config.NumberColumn("Qty", min_value=0.1, step=1.0, format="%.2f", required=True),
+                    "Unit": st.column_config.TextColumn("Unit", disabled=True),
                     "Moisture %": st.column_config.NumberColumn("Moisture %", min_value=0.0, max_value=100.0, step=0.1, format="%.2f"),
                     "Price (₹)": st.column_config.NumberColumn("Price (₹)", min_value=0.0, step=0.01, format="%.2f"),
                     "Amount (₹)": st.column_config.NumberColumn("Amount (₹)", min_value=0.0, step=1.0, format="%.2f"),
-                    "CGST (₹)": st.column_config.NumberColumn("CGST (₹)", min_value=0.0, step=0.1, format="%.2f"),
-                    "SGST (₹)": st.column_config.NumberColumn("SGST (₹)", min_value=0.0, step=0.1, format="%.2f"),
-                    "IGST (₹)": st.column_config.NumberColumn("IGST (₹)", min_value=0.0, step=0.1, format="%.2f"),
-                    "Line Total (₹)": st.column_config.NumberColumn("Line Total (₹)", disabled=True, format="%.2f"),
+                    "CGST %": st.column_config.NumberColumn("CGST %", min_value=0.0, step=0.1, format="%.2f"),
+                    "SGST %": st.column_config.NumberColumn("SGST %", min_value=0.0, step=0.1, format="%.2f"),
+                    "IGST %": st.column_config.NumberColumn("IGST %", min_value=0.0, step=0.1, format="%.2f"),
                 }
             )
 
             st.write("")
-            save_changes = st.form_submit_button("💾 Recalculate & Save Entire Invoice", use_container_width=True, type="primary")
+            save_changes = st.form_submit_button("💾 Recalculate & Save Changes", use_container_width=True, type="primary")
 
             if save_changes:
                 if edited_items.empty:
                     st.error("Invoice must have at least one item.")
                 else:
-                    with st.spinner("Recalculating and Saving..."):
-                        # 1. Recalculate Line Items
-                        total_base_amt = 0.0; total_cgst_amt = 0.0; total_sgst_amt = 0.0; total_igst_amt = 0.0
-                        total_qty = 0.0; total_moisture_qty = 0.0; total_actual_qty = 0.0; weighted_moisture = 0.0
+                    with st.spinner("Recalculating and saving..."):
+                        total_base_amt = 0.0
+                        total_cgst_amt = 0.0
+                        total_sgst_amt = 0.0
+                        total_igst_amt = 0.0
+                        total_qty = 0.0
+                        total_moisture_qty = 0.0
+                        total_actual_qty = 0.0
+                        weighted_moisture = 0.0
                         new_items_to_save = []
-                        
+
                         for _, r in edited_items.iterrows():
-                            item_name = r["Item"]; qty = float(r["Qty"])
-                            moist = float(r["Moisture %"]) if pd.notna(r["Moisture %"]) else 0.0
-                            
-                            cgst_pct = float(r["CGST (₹)"]) if pd.notna(r["CGST (₹)"]) else 0.0
-                            sgst_pct = float(r["SGST (₹)"]) if pd.notna(r["SGST (₹)"]) else 0.0
-                            igst_pct = float(r["IGST (₹)"]) if pd.notna(r["IGST (₹)"]) else 0.0
-                            
-                            # Determine price/amount based on basis
+                            item_name = str(r["Item"]).strip()
+                            if not item_name or item_name not in items_master:
+                                continue
+
+                            qty = float(pd.to_numeric(r["Qty"], errors="coerce") or 0)
+                            if qty <= 0:
+                                continue
+
+                            moist = float(pd.to_numeric(r["Moisture %"], errors="coerce") or 0)
+                            cgst_pct = float(pd.to_numeric(r["CGST %"], errors="coerce") or 0)
+                            sgst_pct = float(pd.to_numeric(r["SGST %"], errors="coerce") or 0)
+                            igst_pct = float(pd.to_numeric(r["IGST %"], errors="coerce") or 0)
+
                             calc_basis = r.get("Calc Basis", "By Price")
-                            price_val = float(r["Price (₹)"]) if pd.notna(r["Price (₹)"]) else 0.0
-                            amount_val = float(r["Amount (₹)"]) if pd.notna(r["Amount (₹)"]) else 0.0
+                            price_val = float(pd.to_numeric(r["Price (₹)"], errors="coerce") or 0)
+                            amount_val = float(pd.to_numeric(r["Amount (₹)"], errors="coerce") or 0)
 
                             if calc_basis == "By Amount":
                                 amount = amount_val
@@ -201,61 +312,109 @@ if selected_inv:
 
                             moisture_qty = qty * (moist / 100.0)
                             actual_qty = qty - moisture_qty
-                            
-                            # Note: Assuming CGST/SGST here are entered as actual amounts in this edit view for simplicity,
-                            # OR we treat them as percentages. Let's treat them as amounts in this edit view to match the column header.
-                            # Actually, in entry page they were percentages. Let's recalculate as percentages to be safe.
-                            
-                            # Recalculate Tax Amounts based on Amount
-                            cgst_amt = amount * (cgst_pct / 100.0) if cgst_pct < 100 else cgst_pct
-                            sgst_amt = amount * (sgst_pct / 100.0) if sgst_pct < 100 else sgst_pct
-                            igst_amt = amount * (igst_pct / 100.0) if igst_pct < 100 else igst_pct
-                            
+
+                            cgst_amt = amount * (cgst_pct / 100.0)
+                            sgst_amt = amount * (sgst_pct / 100.0)
+                            igst_amt = amount * (igst_pct / 100.0)
                             line_total = amount + cgst_amt + sgst_amt + igst_amt
-                            
-                            total_base_amt += amount; total_cgst_amt += cgst_amt; total_sgst_amt += sgst_amt; total_igst_amt += igst_amt
-                            total_qty += qty; total_moisture_qty += moisture_qty; total_actual_qty += actual_qty; weighted_moisture += (moist * qty)
-                            
+
+                            total_base_amt += amount
+                            total_cgst_amt += cgst_amt
+                            total_sgst_amt += sgst_amt
+                            total_igst_amt += igst_amt
+                            total_qty += qty
+                            total_moisture_qty += moisture_qty
+                            total_actual_qty += actual_qty
+                            weighted_moisture += (moist * qty)
+
+                            unit = items_master[item_name].get("Unit", "Kg")
                             new_items_to_save.append({
-                                "Item ID": items_master[item_name]["Item ID"], "Item": item_name, "Qty": qty,
-                                "Unit": items_master[item_name].get("Unit", "Kg"), "price": round(price, 4),
-                                "Amount": amount, "Moisture %": moist, "Moisture Qty": moisture_qty, "Actual Qty": actual_qty,
-                                "CGST": cgst_amt, "SGST": sgst_amt, "IGST": igst_amt, "Total amount": line_total
+                                "Item ID": items_master[item_name]["Item ID"],
+                                "Item": item_name,
+                                "Qty": qty,
+                                "Unit": unit,
+                                "price": round(price, 4),
+                                "Amount": amount,
+                                "Moisture %": moist,
+                                "Moisture Qty": moisture_qty,
+                                "Actual Qty": actual_qty,
+                                "CGST": cgst_amt,
+                                "SGST": sgst_amt,
+                                "IGST": igst_amt,
+                                "Total amount": line_total
                             })
 
-                        # 2. Calculate Header Totals
-                        transport_amt = float(row.get("Transportation Amount", 0) or 0)
-                        gross_total = total_base_amt + total_cgst_amt + total_sgst_amt + total_igst_amt + transport_amt + edit_other_chg
-                        rounded_total = round(gross_total)
-                        round_off = rounded_total - gross_total
-                        
-                        avg_moisture = (weighted_moisture / total_qty) if total_qty > 0 else 0.0
-                        avg_price = (total_base_amt / total_qty) if total_qty > 0 else 0.0
+                        if not new_items_to_save:
+                            st.error("Please enter at least one valid item with Qty > 0.")
+                        else:
+                            gross_total = (
+                                total_base_amt
+                                + total_cgst_amt
+                                + total_sgst_amt
+                                + total_igst_amt
+                                + edit_transport_amt
+                                + edit_other_chg
+                            )
+                            rounded_total = round(gross_total)
+                            round_off = rounded_total - gross_total
 
-                        # 3. Update Header
-                        header_patch = {
-                            "Date": edit_date.strftime("%Y-%m-%d"), "Month": edit_date.strftime("%B"), "Year": edit_date.strftime("%Y"),
-                            "Invoice no": edit_inv_no, "Party ID": parties[edit_party]["Party ID"] if edit_party in parties else "", "Party name": edit_party,
-                            "Farm ID": farms[edit_farm]["Farm ID"] if edit_farm != "None" and edit_farm in farms else "", "Farm Name": edit_farm if edit_farm != "None" else "",
-                            "Employee ID": employees[edit_emp]["Employee ID"] if edit_emp in employees else "", "Employee Name": edit_emp,
-                            "Vehicle No": edit_vehicle, "Transporter ID": transporters[edit_trans]["Transporter ID"] if edit_trans != "None" and edit_trans in transporters else "", "Transporter Name": edit_trans if edit_trans != "None" else "",
-                            "Item": new_items_to_save[0]["Item"] if len(new_items_to_save) == 1 else "Multiple Items",
-                            "Item ID": new_items_to_save[0]["Item ID"] if len(new_items_to_save) == 1 else "",
-                            "Qty": total_qty, "Amount": total_base_amt, "CGST": total_cgst_amt, "SGST": total_sgst_amt, "IGST": total_igst_amt,
-                            "ROUND OFF": round_off, "Total amount": rounded_total, "Moisture %": avg_moisture, "price": avg_price,
-                            "Moisture Qty": total_moisture_qty, "Actual Qty": total_actual_qty, "Other Charges": edit_other_chg
-                        }
-                        sheets_db.update_row("purchases", selected_inv, header_patch, user_id=user["User ID"])
+                            avg_moisture = (weighted_moisture / total_qty) if total_qty > 0 else 0.0
+                            avg_price = (total_base_amt / total_qty) if total_qty > 0 else 0.0
 
-                        # 4. Delete Old Items & Insert New Items
-                        for old_i in existing_items:
-                            if "Line ID" in old_i:
-                                sheets_db.delete_row("purchase_items", old_i["Line ID"], user_id=user["User ID"], hard=True)
-                                
-                        for new_i in new_items_to_save:
-                            new_i["Purchase ID"] = selected_inv
-                            sheets_db.insert_row("purchase_items", new_i, user_id=user["User ID"])
+                            is_single = (len(new_items_to_save) == 1)
+                            header_item = new_items_to_save[0]["Item"] if is_single else "Multiple Items"
+                            header_item_id = new_items_to_save[0]["Item ID"] if is_single else ""
+                            header_unit = new_items_to_save[0]["Unit"] if is_single else "Mixed"
 
-                        st.cache_data.clear()
-                        st.success("✅ Entire Invoice Updated Successfully!")
-                        st.rerun()
+                            header_patch = {
+                                "Date": edit_date.strftime("%Y-%m-%d"),
+                                "Month": edit_date.strftime("%B"),
+                                "Year": edit_date.strftime("%Y"),
+                                "Invoice no": edit_inv_no,
+                                "Party ID": parties[edit_party]["Party ID"] if edit_party in parties else "",
+                                "Party name": edit_party,
+                                "Farm ID": farms[edit_farm]["Farm ID"] if edit_farm != "None" and edit_farm in farms else "",
+                                "Farm Name": edit_farm if edit_farm != "None" else "",
+                                "Employee ID": employees[edit_emp]["Employee ID"] if edit_emp in employees else "",
+                                "Employee Name": edit_emp,
+                                "Transport Type": edit_transport_type,
+                                "Vehicle No": edit_vehicle,
+                                "Transporter ID": transporters[edit_trans]["Transporter ID"] if edit_trans != "None" and edit_trans in transporters else "",
+                                "Transporter Name": edit_trans if edit_trans != "None" else "",
+                                "Starting Km": edit_start_km,
+                                "End Km": edit_end_km,
+                                "Km covered": edit_km_covered,
+                                "Places Visited": edit_places,
+                                "Transportation Amount": edit_transport_amt,
+                                "Other Charges": edit_other_chg,
+                                "Invoice Link": edit_link,
+                                "Item ID": header_item_id,
+                                "Item": header_item,
+                                "Unit": header_unit,
+                                "Qty": total_qty,
+                                "price": avg_price,
+                                "Amount": total_base_amt,
+                                "CGST": total_cgst_amt,
+                                "SGST": total_sgst_amt,
+                                "IGST": total_igst_amt,
+                                "ROUND OFF": round_off,
+                                "Total amount": rounded_total,
+                                "Moisture %": avg_moisture,
+                                "Moisture Qty": total_moisture_qty,
+                                "Actual Qty": total_actual_qty,
+                            }
+
+                            sheets_db.update_row("purchases", selected_inv, header_patch, user_id=user["User ID"])
+
+                            # Replace line items
+                            for old_i in existing_items:
+                                if "Line ID" in old_i:
+                                    sheets_db.delete_row("purchase_items", old_i["Line ID"], user_id=user["User ID"], hard=True)
+
+                            for new_i in new_items_to_save:
+                                new_i["Purchase ID"] = selected_inv
+                                sheets_db.insert_row("purchase_items", new_i, user_id=user["User ID"])
+
+                            st.cache_data.clear()
+                            st.success("✅ Invoice updated successfully (including Transportation Amount)!")
+                            st.rerun()
