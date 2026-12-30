@@ -111,7 +111,7 @@ if selected_inv:
                 st.rerun()
 
     # ==========================================
-    # TAB 2: EDIT INVOICE (All Header + Line Fields)
+    # TAB 2: EDIT INVOICE
     # ==========================================
     with tab_edit:
         st.info("✏️ You can edit all invoice details below, including **Transportation Amount**, **Transport Type**, **Km**, **Other Charges**, and **Line Items**.")
@@ -148,11 +148,17 @@ if selected_inv:
                 cur_emp = str(row.get("Employee Name", "") or "").strip()
                 default_emp = emp_list.index(cur_emp) if cur_emp in emp_list else 0
                 edit_emp = st.selectbox("Employee Name", emp_list, index=default_emp)
+
             with hc6:
-                transport_types = ["By Vehicle", "By Transporter", "Self Pickup"]
+                transport_types = ["By Transporter", "Own Truck (₹8,000)", "Self Pickup (₹1,000)"]
                 cur_tt = str(row.get("Transport Type", "") or "").strip()
+                # Legacy mapping for old "By Vehicle" rows
+                if cur_tt == "By Vehicle":
+                    cur_trans_l = str(row.get("Transporter Name", "") or "").strip().lower()
+                    cur_tt = "Self Pickup (₹1,000)" if ("own" in cur_trans_l or cur_trans_l in ("", "none")) else "By Transporter"
                 default_tt = transport_types.index(cur_tt) if cur_tt in transport_types else 0
                 edit_transport_type = st.selectbox("Transport Type", transport_types, index=default_tt)
+
             with hc7:
                 edit_vehicle = st.text_input("Vehicle No", value=str(row.get("Vehicle No", "") or ""))
             with hc8:
@@ -180,7 +186,7 @@ if selected_inv:
                     value=float(row.get("Transportation Amount", 0) or 0),
                     min_value=0.0,
                     step=100.0,
-                    help="Edit total freight/transportation charges for this invoice."
+                    help="Leave 0 to use default: Self Pickup = ₹1,000, Own Truck = ₹8,000."
                 )
             with hc14:
                 edit_other_chg = st.number_input(
@@ -264,6 +270,14 @@ if selected_inv:
                     st.error("Invoice must have at least one item.")
                 else:
                     with st.spinner("Recalculating and saving..."):
+                        # Apply default transport amount if 0
+                        final_transport_amt = float(edit_transport_amt)
+                        if final_transport_amt == 0.0:
+                            if edit_transport_type == "Self Pickup (₹1,000)":
+                                final_transport_amt = 1000.0
+                            elif edit_transport_type == "Own Truck (₹8,000)":
+                                final_transport_amt = 8000.0
+
                         total_base_amt = 0.0
                         total_cgst_amt = 0.0
                         total_sgst_amt = 0.0
@@ -341,7 +355,7 @@ if selected_inv:
                                 + total_cgst_amt
                                 + total_sgst_amt
                                 + total_igst_amt
-                                + edit_transport_amt
+                                + final_transport_amt
                                 + edit_other_chg
                             )
                             rounded_total = round(gross_total)
@@ -374,7 +388,7 @@ if selected_inv:
                                 "End Km": edit_end_km,
                                 "Km covered": edit_km_covered,
                                 "Places Visited": edit_places,
-                                "Transportation Amount": edit_transport_amt,
+                                "Transportation Amount": final_transport_amt,
                                 "Other Charges": edit_other_chg,
                                 "Invoice Link": edit_link,
                                 "Item ID": header_item_id,
@@ -395,7 +409,6 @@ if selected_inv:
 
                             sheets_db.update_row("purchases", selected_inv, header_patch, user_id=user["User ID"])
 
-                            # Replace line items
                             for old_i in existing_items:
                                 if "Line ID" in old_i:
                                     sheets_db.delete_row("purchase_items", old_i["Line ID"], user_id=user["User ID"], hard=True)
@@ -405,5 +418,5 @@ if selected_inv:
                                 sheets_db.insert_row("purchase_items", new_i, user_id=user["User ID"])
 
                             st.cache_data.clear()
-                            st.success("✅ Invoice updated successfully (including Transportation Amount)!")
+                            st.success("✅ Invoice updated successfully (including default Transportation Amount)!")
                             st.rerun()
