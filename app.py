@@ -17,7 +17,7 @@ st.set_page_config(
 )
 
 # ============================================================
-# PREMIUM CUSTOM CSS + FROZEN PANE EXCEL GRID CSS
+# CSS
 # ============================================================
 st.markdown("""
 <style>
@@ -32,7 +32,6 @@ st.markdown("""
         padding-bottom: 2rem !important;
     }
 
-    /* KPI Cards */
     div[data-testid="metric-container"] {
         background: #ffffff;
         border: none;
@@ -53,7 +52,6 @@ st.markdown("""
         font-size: 1.6rem;
     }
 
-    /* Tabs */
     .stTabs [data-baseweb="tab-list"] {
         gap: 20px;
         background-color: transparent;
@@ -72,7 +70,6 @@ st.markdown("""
         border-bottom: 4px solid #2e7d32;
     }
 
-    /* Login Box */
     .login-container {
         background-color: #ffffff;
         padding: 2.5rem;
@@ -81,7 +78,6 @@ st.markdown("""
         border-top: 8px solid #2e7d32;
     }
 
-    /* ====== FROZEN-PANE EXCEL GRID ====== */
     .excel-scroll {
         position: relative;
         width: 100%;
@@ -188,7 +184,6 @@ st.markdown("""
     td.num { text-align: right; }
     td.txt { text-align: left; }
 
-    /* ====== STICKY LEFT COLUMNS ====== */
     table.excel-grid th.sticky-c0,
     table.excel-grid td.sticky-c0 {
         position: sticky;
@@ -204,7 +199,6 @@ st.markdown("""
         background: #1e5631 !important;
     }
 
-    /* If FARM column is frozen at col 0 and SUPPLIER at col 1 */
     table.excel-grid.has-farm th.sticky-c0,
     table.excel-grid.has-farm td.sticky-c0 {
         min-width: 95px;
@@ -226,7 +220,6 @@ st.markdown("""
         background: #1e5631 !important;
     }
 
-    /* Sticky cell solid backgrounds so scrolling never bleeds through */
     table.excel-grid tbody td.sticky-c0,
     table.excel-grid tbody td.sticky-c1 {
         background-color: #ffffff;
@@ -257,7 +250,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ============================================================
-# KEYBOARD SCROLL + AUTO-FOCUS INJECTION (Global)
+# KEYBOARD SCROLL
 # ============================================================
 def enable_keyboard_scroll():
     js = """
@@ -267,14 +260,11 @@ def enable_keyboard_scroll():
         const doc = parentWin.document;
         if (parentWin.__excelKeyScrollBound) return;
         parentWin.__excelKeyScrollBound = true;
-
         let hoveredTable = null;
-
         doc.addEventListener('mouseover', function(e) {
             const tbl = e.target.closest('.excel-scroll');
             if (tbl) hoveredTable = tbl;
         });
-
         doc.addEventListener('click', function(e) {
             const tbl = e.target.closest('.excel-scroll');
             if (tbl) {
@@ -283,31 +273,23 @@ def enable_keyboard_scroll():
                 hoveredTable = tbl;
             }
         });
-
         doc.addEventListener('keydown', function(e) {
             const tag = (e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '');
             if (['input', 'textarea', 'select'].includes(tag)) return;
-
             const active = doc.activeElement;
             const tbl = (active && active.classList && active.classList.contains('excel-scroll'))
-                        ? active
-                        : hoveredTable;
+                        ? active : hoveredTable;
             if (!tbl) return;
-
-            const stepY = 65;
-            const stepX = 80;
             let handled = true;
-
-            if (e.key === 'ArrowDown') tbl.scrollTop += stepY;
-            else if (e.key === 'ArrowUp') tbl.scrollTop -= stepY;
-            else if (e.key === 'ArrowRight') tbl.scrollLeft += stepX;
-            else if (e.key === 'ArrowLeft') tbl.scrollLeft -= stepX;
+            if (e.key === 'ArrowDown') tbl.scrollTop += 65;
+            else if (e.key === 'ArrowUp') tbl.scrollTop -= 65;
+            else if (e.key === 'ArrowRight') tbl.scrollLeft += 80;
+            else if (e.key === 'ArrowLeft') tbl.scrollLeft -= 80;
             else if (e.key === 'PageDown') tbl.scrollTop += tbl.clientHeight * 0.85;
             else if (e.key === 'PageUp') tbl.scrollTop -= tbl.clientHeight * 0.85;
             else if (e.key === 'Home') { tbl.scrollTop = 0; tbl.scrollLeft = 0; }
             else if (e.key === 'End') { tbl.scrollTop = tbl.scrollHeight; tbl.scrollLeft = tbl.scrollWidth; }
             else handled = false;
-
             if (handled) e.preventDefault();
         }, false);
     })();
@@ -366,15 +348,11 @@ def render_excel_table(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool
         if c in SECTION_START_COLS:
             classes.append("sec-div")
         if has_farm:
-            if idx == 0:
-                classes.append("sticky-c0")
-            elif idx == 1:
-                classes.append("sticky-c1")
+            if idx == 0: classes.append("sticky-c0")
+            elif idx == 1: classes.append("sticky-c1")
         else:
-            if idx == 0:
-                classes.append("sticky-c0")
-        cls_str = " ".join(classes).strip()
-        ths.append(f'<th class="{cls_str}">{html.escape(str(c))}</th>')
+            if idx == 0: classes.append("sticky-c0")
+        ths.append(f'<th class="{" ".join(classes).strip()}">{html.escape(str(c))}</th>')
     thead = f"<thead><tr>{''.join(ths)}</tr></thead>"
 
     body_rows = []
@@ -394,76 +372,57 @@ def render_excel_table(df: pd.DataFrame, fmt_dict: dict, is_supplier_sheet: bool
         for idx, c in enumerate(cols):
             val = row[c]
             txt = format_cell_value(val, c, fmt_dict)
-
             classes = []
-            if c in SECTION_START_COLS:
-                classes.append("sec-div")
-
+            if c in SECTION_START_COLS: classes.append("sec-div")
             if has_farm:
-                if idx == 0:
-                    classes.append("sticky-c0")
-                elif idx == 1:
-                    classes.append("sticky-c1")
+                if idx == 0: classes.append("sticky-c0")
+                elif idx == 1: classes.append("sticky-c1")
             else:
-                if idx == 0:
-                    classes.append("sticky-c0")
-
+                if idx == 0: classes.append("sticky-c0")
             is_text_col = c in {"EMPLOYEE", "SUPPLIER", "TYPE", "FARM", "Category"}
             classes.append("txt" if is_text_col else "num")
-
             if is_supplier_sheet and c == "Total Cost (₹/kg)":
                 classes.append("col-totalcost")
-
             if c == "Var vs Target" and pd.notna(val):
                 try:
                     v = float(val)
                     classes.append("var-bad" if v > 0 else "var-ok")
                 except Exception:
                     pass
-
-            cls_str = " ".join(classes).strip()
-            tds.append(f'<td class="{cls_str}">{txt}</td>')
+            tds.append(f'<td class="{" ".join(classes).strip()}">{txt}</td>')
         body_rows.append(f'<tr class="{tr_cls}">{"".join(tds)}</tr>')
 
     tbody = f"<tbody>{''.join(body_rows)}</tbody>"
-
-    st.markdown(
-        '<div class="scroll-hint">💡 Click inside table & use <b>↑ ↓ ← →</b> / <b>PageUp</b> / <b>PageDown</b> to scroll. '
-        'Header row and Name column(s) are frozen.</div>',
-        unsafe_allow_html=True
-    )
-    st.markdown(
-        f'<div class="excel-scroll" tabindex="0"><table class="{table_cls}">{thead}{tbody}</table></div>',
-        unsafe_allow_html=True
-    )
+    st.markdown('<div class="scroll-hint">💡 Click inside table & use <b>↑ ↓ ← →</b> / <b>PageUp</b> / <b>PageDown</b> to scroll. Header & Name columns are frozen.</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="excel-scroll" tabindex="0"><table class="{table_cls}">{thead}{tbody}</table></div>', unsafe_allow_html=True)
 
 def classify_type(item_name, moisture_val=0, party_name=""):
     s = str(item_name).upper()
     p = str(party_name).upper()
-    if "CHILKA" in s or "CHILKHA" in s:
-        return "Ply chilka"
-    if "RICE HUSK" in s or "HUSK" in s:
-        return "RICE HUSK"
+    if "CHILKA" in s or "CHILKHA" in s: return "Ply chilka"
+    if "RICE HUSK" in s or "HUSK" in s: return "RICE HUSK"
     if "PINE" in s or "PINE" in p:
-        if "WET" in s or "-W" in p:
-            return "PIne(Wet)"
-        if "DRY" in s or "-D" in p:
-            return "PIne(DRY)"
+        if "WET" in s or "-W" in p: return "PIne(Wet)"
+        if "DRY" in s or "-D" in p: return "PIne(DRY)"
         return "PIne(Wet)" if float(moisture_val or 0) >= 30 else "PIne(DRY)"
     return "REG"
 
 def calc_own_veh_cost(transport_type, own_truck, own_pickup, apply_rule):
-    if not apply_rule:
-        return 0.0
+    if not apply_rule: return 0.0
     t = str(transport_type or "").strip().lower()
-    if t in ("by vehicle", "own truck", "own vehicle"):
-        return float(own_truck)
-    if t in ("self pickup", "own pick-up", "own pickup"):
-        return float(own_pickup)
+    if t in ("by vehicle", "own truck", "own vehicle"): return float(own_truck)
+    if t in ("self pickup", "own pick-up", "own pickup"): return float(own_pickup)
     return 0.0
 
+def safe_float(val, default=0.0):
+    try:
+        if val is None or str(val).strip() == "": return default
+        return float(val)
+    except Exception:
+        return default
+
 # ============================================================
-# LOGIN / AUTH
+# LOGIN
 # ============================================================
 if "user" not in st.session_state:
     st.session_state["user"] = None
@@ -474,11 +433,10 @@ if st.session_state["user"] is None:
         st.write("")
         try:
             st.image("logo.png", use_container_width=True)
-        except:
+        except Exception:
             pass
         st.markdown("<h2 style='text-align: center; color: #1e5631; font-weight: 800;'>Rupan Renewables</h2>", unsafe_allow_html=True)
         st.markdown("<p style='text-align: center; color: #64748b; margin-bottom: 2rem;'>Enterprise Cost & Command Center</p>", unsafe_allow_html=True)
-
         with st.container():
             st.markdown('<div class="login-container">', unsafe_allow_html=True)
             with st.form("login_form"):
@@ -503,7 +461,7 @@ if st.session_state["user"] is None:
 user = st.session_state["user"]
 
 # ============================================================
-# HEADER & QUICK ACTIONS
+# HEADER
 # ============================================================
 col1, col2 = st.columns([8, 2])
 with col1:
@@ -518,18 +476,21 @@ qa1, qa2, qa3, qa4, qa5 = st.columns(5)
 with qa1: st.page_link("pages/6_Purchase_Entry.py", label="➕ New Purchase", icon="🛒")
 with qa2: st.page_link("pages/7_Purchase_Register.py", label="📋 Register", icon="📑")
 with qa3: st.page_link("pages/9_Daily_Purchase_Report.py", label="📅 Daily Report", icon="📊")
-with qa4: st.page_link("pages/1_Party_Master.py", label="🤝 Parties", icon="👥")
-with qa5: st.page_link("pages/2_Item_Master.py", label="📦 Items", icon="🏷️")
+with qa4: st.page_link("pages/2_Item_Master.py", label="📦 Item Master (Cost Params)", icon="⚙️")
+with qa5: st.page_link("pages/1_Party_Master.py", label="🤝 Parties", icon="👥")
 
 # ============================================================
-# DATA LOADING & CLEANING
+# LOAD DATA (purchases + purchase_items + item_master)
 # ============================================================
 @st.cache_data(ttl=300, show_spinner="Loading database…")
 def load_dashboard_data():
-    return (sheets_db.list_all("purchases"), sheets_db.list_all("purchase_items"))
+    purchases = sheets_db.list_all("purchases")
+    purchase_items = sheets_db.list_all("purchase_items")
+    item_master = sheets_db.list_all("item_master")  # load all items (active or inactive)
+    return purchases, purchase_items, item_master
 
 try:
-    purchases, purchase_items = load_dashboard_data()
+    purchases, purchase_items, item_master = load_dashboard_data()
 except Exception as e:
     st.error(f"Failed to load data: {e}")
     st.stop()
@@ -540,7 +501,9 @@ if not purchases:
 
 df = pd.DataFrame(purchases)
 items_df = pd.DataFrame(purchase_items) if purchase_items else pd.DataFrame(columns=["Purchase ID", "Item", "Qty", "Moisture %", "Amount"])
+im_df = pd.DataFrame(item_master) if item_master else pd.DataFrame()
 
+# Clean purchases
 df["Date"] = pd.to_datetime(df.get("Date"), errors="coerce")
 df["Farm Name"] = df.get("Farm Name", "Unknown").fillna("Unknown").astype(str).str.strip()
 df["Total amount"] = pd.to_numeric(df.get("Total amount"), errors="coerce").fillna(0)
@@ -557,85 +520,75 @@ df["Transportation Amount"] = pd.to_numeric(df.get("Transportation Amount"), err
 df["Other Charges"] = pd.to_numeric(df.get("Other Charges"), errors="coerce").fillna(0)
 df["Transport Type"] = df.get("Transport Type", "").fillna("").astype(str).str.strip()
 
+# Build Item Master parameter map keyed by normalized Item Name
+item_param_map = {}
+if not im_df.empty:
+    for _, r in im_df.iterrows():
+        nm = str(r.get("Item Name", "") or "").strip().upper()
+        if not nm: continue
+        item_param_map[nm] = {
+            "category": str(r.get("Cost Category", "") or "").strip(),
+            "target": safe_float(r.get("Target (₹/kg)"), 0.0),
+            "loss": safe_float(r.get("Process Loss %"), 0.0),
+            "drying": safe_float(r.get("Drying Cost (₹/kg)"), 0.0),
+            "overhead": safe_float(r.get("Other Overhead (₹/kg)"), 0.0),
+        }
+
+def get_item_params(item_name, moisture_val=0, party_name=""):
+    nm = str(item_name or "").strip().upper()
+    p = item_param_map.get(nm)
+    if p:
+        cat = p["category"] or classify_type(item_name, moisture_val, party_name)
+        return {
+            "category": cat,
+            "target": p["target"],
+            "loss": p["loss"],
+            "drying": p["drying"],
+            "overhead": p["overhead"],
+        }
+    # fallback if item not found in master
+    cat = classify_type(item_name, moisture_val, party_name)
+    return {
+        "category": cat,
+        "target": 11.0 if cat == "REG" else 14.0,
+        "loss": 0.03 if cat in ("REG", "Ply chilka") else 0.01,
+        "drying": 0.85 if cat in ("PIne(Wet)", "REG", "Ply chilka") else 0.15,
+        "overhead": 3.5,
+    }
+
 # ============================================================
 # GLOBAL FILTERS
 # ============================================================
 st.markdown("### 🎯 Report Filters")
 f1, f2, f3 = st.columns([2, 1.5, 1.5])
-
 farm_vals = sorted([v for v in df["Farm Name"].dropna().unique().tolist() if v not in ("", "None")])
-with f1:
-    selected_farm = st.selectbox("🏞️ Farm", ["All Farms"] + farm_vals, index=0)
-
+with f1: selected_farm = st.selectbox("🏞️ Farm", ["All Farms"] + farm_vals, index=0)
 year_vals = sorted([int(y) for y in df["Year"].dropna().unique().tolist()], reverse=True)
-with f2:
-    selected_year = st.selectbox("📅 Year", ["All"] + [int(y) for y in year_vals], index=0)
-
-month_names = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-]
-with f3:
-    selected_month = st.selectbox("🗓️ Month", ["All"] + month_names, index=0)
+with f2: selected_year = st.selectbox("📅 Year", ["All"] + year_vals, index=0)
+month_names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+with f3: selected_month = st.selectbox("🗓️ Month", ["All"] + month_names, index=0)
 
 mask = pd.Series(True, index=df.index)
-if selected_farm != "All Farms":
-    mask &= df["Farm Name"] == selected_farm
-if selected_year != "All":
-    mask &= df["Year"] == selected_year
-if selected_month != "All":
-    mask &= df["Month"].str.lower() == selected_month.lower()
-
+if selected_farm != "All Farms": mask &= df["Farm Name"] == selected_farm
+if selected_year != "All": mask &= df["Year"] == selected_year
+if selected_month != "All": mask &= df["Month"].str.lower() == selected_month.lower()
 fdf = df.loc[mask].copy()
 if fdf.empty:
     st.warning("No records match the selected Farm / Year / Month filter.")
     st.stop()
 
-# ============================================================
-# COST PARAMETERS PANEL (Editable)
-# ============================================================
-with st.expander("⚙️ Cost Parameters, Lookup Rates & Own Vehicle Rules (Editable)", expanded=False):
-    pc1, pc2, pc3, pc4 = st.columns(4)
-    with pc1:
-        apply_own_veh = st.checkbox("Apply Own Vehicle Allowance", value=False, help="Uncheck if Transportation Amount already includes own vehicle cost.")
-        own_truck_rate = st.number_input("Own Truck (By Vehicle) ₹", value=8000.0, step=500.0)
-    with pc2:
-        own_pickup_rate = st.number_input("Own Pick-up (Self Pickup) ₹", value=1000.0, step=100.0)
-    with pc3:
-        other_overhead = st.number_input("Other Overhead (₹/kg)", value=3.5, step=0.1, format="%.2f")
-    with pc4:
-        st.caption("Defaults from Cost Sheet DEC 2026:\n- REG: Target 11, Loss 3%, Dry 0.85\n- Pine Wet: Target 14, Loss 1%, Dry 0.85\n- Pine Dry: Target 14, Loss 1%, Dry 0.15\n- Ply Chilka: Target 11, Loss 3%, Dry 0.85")
+# Own Vehicle option (kept minimal; parameters now live in Item Master)
+with st.expander("🚚 Own Vehicle Freight Setting", expanded=False):
+    apply_own_veh = st.checkbox("Apply Own Vehicle Allowance", value=False, help="If checked, adds Own Truck/Pick-up allowance to Transport Amount for Cost Sheet calculation.")
+    pc1, pc2 = st.columns(2)
+    with pc1: own_truck_rate = st.number_input("Own Truck (By Vehicle) ₹", value=8000.0, step=500.0)
+    with pc2: own_pickup_rate = st.number_input("Own Pick-up (Self Pickup) ₹", value=1000.0, step=100.0)
 
-    st.markdown("##### Category Parameters (Editable Table)")
-    default_params = pd.DataFrame([
-        {"TYPE": "REG", "Target (₹/kg)": 11.0, "Process Loss %": 0.03, "Drying Cost (₹/kg)": 0.85},
-        {"TYPE": "PIne(Wet)", "Target (₹/kg)": 14.0, "Process Loss %": 0.01, "Drying Cost (₹/kg)": 0.85},
-        {"TYPE": "PIne(DRY)", "Target (₹/kg)": 14.0, "Process Loss %": 0.01, "Drying Cost (₹/kg)": 0.15},
-        {"TYPE": "Ply chilka", "Target (₹/kg)": 11.0, "Process Loss %": 0.03, "Drying Cost (₹/kg)": 0.85},
-        {"TYPE": "RICE HUSK", "Target (₹/kg)": 11.0, "Process Loss %": 0.02, "Drying Cost (₹/kg)": 0.00},
-    ])
-
-    edited_params = st.data_editor(
-        default_params,
-        num_rows="dynamic",
-        use_container_width=True,
-        key="cost_params_editor"
-    )
-    param_map = {row["TYPE"]: row for _, row in edited_params.iterrows()}
-
-def get_param(t):
-    p = param_map.get(t, {"Target (₹/kg)": 0.0, "Process Loss %": 0.0, "Drying Cost (₹/kg)": 0.0})
-    return float(p["Target (₹/kg)"]), float(p["Process Loss %"]), float(p["Drying Cost (₹/kg)"])
-
-fdf["Own Veh Cost"] = fdf["Transport Type"].apply(
-    lambda x: calc_own_veh_cost(x, own_truck_rate, own_pickup_rate, apply_own_veh)
-)
+fdf["Own Veh Cost"] = fdf["Transport Type"].apply(lambda x: calc_own_veh_cost(x, own_truck_rate, own_pickup_rate, apply_own_veh))
 fdf["Total Freight"] = fdf["Transportation Amount"] + fdf["Own Veh Cost"]
 fdf["Landed Amount"] = fdf["Amount"] + fdf["Total Freight"] + fdf["Other Charges"]
 
-st.caption(
-    f"Showing **{len(fdf):,}** purchases | Farm: **{selected_farm}** | Period: **{selected_month} {selected_year}**"
-)
+st.caption(f"Showing **{len(fdf):,}** purchases | Farm: **{selected_farm}** | Period: **{selected_month} {selected_year}**")
 st.markdown("---")
 
 # ============================================================
@@ -731,39 +684,31 @@ with tab1:
 # ------------------------------------------------------------
 with tab2:
     st.markdown("#### 👷 Employee Cost Sheet")
-
     emp_rows = []
     for emp, group in fdf.groupby("Employee Name"):
         if not emp or emp in ("None", "Unknown"): continue
         qty = group["Qty"].sum()
         if qty == 0: continue
-
         moist_qty = group["Moisture Qty"].sum()
         moist_pct = moist_qty / qty if qty > 0 else 0
         pur_amt = group["Amount"].sum()
         frt_amt = group["Total Freight"].sum()
-
-        qty_tonne = qty / 1000.0
-        moist_tonne = moist_qty / 1000.0
         avg_cost_kg = pur_amt / qty if qty > 0 else 0
         frt_per_kg = frt_amt / qty if qty > 0 else 0
         total_cost_kg = avg_cost_kg + frt_per_kg
         dry_cost_kg = total_cost_kg / (1 - moist_pct) if moist_pct < 1 else 0
-
         emp_rows.append({
             "EMPLOYEE": emp,
-            "Saw Dust Qty(Tonne)": qty_tonne,
-            "Moisture Qty": moist_tonne,
+            "Saw Dust Qty(Tonne)": qty / 1000.0,
+            "Moisture Qty": moist_qty / 1000.0,
             "Moist %": moist_pct,
             "AVG COST KG": avg_cost_kg,
             "FRT PER KG": frt_per_kg,
             "TOTAL COST PER KG": total_cost_kg,
             "TOTAL COST / KG W/O MOISTURE": dry_cost_kg
         })
-
     if emp_rows:
         emp_df = pd.DataFrame(emp_rows).sort_values("Saw Dust Qty(Tonne)", ascending=False)
-
         tq = fdf["Qty"].sum()
         tm_qty = fdf["Moisture Qty"].sum()
         tm_pct = tm_qty / tq if tq > 0 else 0
@@ -773,27 +718,16 @@ with tab2:
         t_frt_kg = t_frt / tq if tq > 0 else 0
         t_tot = t_avg + t_frt_kg
         t_dry = t_tot / (1 - tm_pct) if tm_pct < 1 else 0
-
         total_row = {
-            "EMPLOYEE": "TOTAL",
-            "Saw Dust Qty(Tonne)": tq / 1000,
-            "Moisture Qty": tm_qty / 1000,
-            "Moist %": tm_pct,
-            "AVG COST KG": t_avg,
-            "FRT PER KG": t_frt_kg,
-            "TOTAL COST PER KG": t_tot,
-            "TOTAL COST / KG W/O MOISTURE": t_dry
+            "EMPLOYEE": "TOTAL", "Saw Dust Qty(Tonne)": tq / 1000, "Moisture Qty": tm_qty / 1000,
+            "Moist %": tm_pct, "AVG COST KG": t_avg, "FRT PER KG": t_frt_kg,
+            "TOTAL COST PER KG": t_tot, "TOTAL COST / KG W/O MOISTURE": t_dry
         }
         emp_df = pd.concat([emp_df, pd.DataFrame([total_row])], ignore_index=True)
-
         fmt2 = {
-            "Saw Dust Qty(Tonne)": "{:,.2f}",
-            "Moisture Qty": "{:,.2f}",
-            "Moist %": "{:.2%}",
-            "AVG COST KG": "₹{:.2f}",
-            "FRT PER KG": "₹{:.2f}",
-            "TOTAL COST PER KG": "₹{:.2f}",
-            "TOTAL COST / KG W/O MOISTURE": "₹{:.2f}"
+            "Saw Dust Qty(Tonne)": "{:,.2f}", "Moisture Qty": "{:,.2f}", "Moist %": "{:.2%}",
+            "AVG COST KG": "₹{:.2f}", "FRT PER KG": "₹{:.2f}",
+            "TOTAL COST PER KG": "₹{:.2f}", "TOTAL COST / KG W/O MOISTURE": "₹{:.2f}"
         }
         render_excel_table(emp_df, fmt2)
         st.download_button("⬇️ Download Employee Cost Sheet Excel", data=to_excel_bytes(emp_df, "Employee Cost"), file_name="employee_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
@@ -801,19 +735,20 @@ with tab2:
         st.info("No employee data for this filter.")
 
 # ------------------------------------------------------------
-# TAB 3: SUPPLIER LANDED & PRODUCTION COST SHEET
+# TAB 3: SUPPLIER LANDED & PRODUCTION COST SHEET (USING ITEM MASTER)
 # ------------------------------------------------------------
 with tab3:
     st.markdown("#### 🏢 Supplier Landed Cost & Production Cost Sheet")
-    st.caption("Multi-item invoices are exploded by line item (Option A). Freight, Other Charges & Own Veh allowance are allocated proportionally by Qty.")
+    st.caption("Parameters (Target, Process Loss %, Drying Cost, Other Overhead) are pulled live from 📦 Item Master. Consumables are excluded from Biomass Cost Sheet.")
 
     items_df_clean = items_df.copy()
-    if "Purchase ID" not in items_df_clean.columns:
-        items_df_clean["Purchase ID"] = ""
+    if "Purchase ID" not in items_df_clean.columns: items_df_clean["Purchase ID"] = ""
     items_df_clean["Purchase ID"] = items_df_clean["Purchase ID"].astype(str).str.strip()
     linked_ids = set(items_df_clean.loc[items_df_clean["Purchase ID"] != "", "Purchase ID"].unique())
 
     exploded_rows = []
+    consumable_rows = []
+
     for _, p in fdf.iterrows():
         pid = str(p["Purchase ID"]).strip()
         party = p["Party name"]
@@ -827,9 +762,7 @@ with tab3:
         if pid in linked_ids:
             sub = items_df_clean[items_df_clean["Purchase ID"] == pid]
             sub_qty = pd.to_numeric(sub["Qty"], errors="coerce").fillna(0).sum()
-            if sub_qty <= 0:
-                sub_qty = header_qty if header_qty > 0 else 1.0
-
+            if sub_qty <= 0: sub_qty = header_qty if header_qty > 0 else 1.0
             for _, li in sub.iterrows():
                 lqty = float(pd.to_numeric(li.get("Qty"), errors="coerce") or 0)
                 if lqty <= 0: continue
@@ -838,30 +771,45 @@ with tab3:
                 l_moist = float(pd.to_numeric(li.get("Moisture %"), errors="coerce") or 0)
                 l_amt = float(pd.to_numeric(li.get("Amount"), errors="coerce") or 0)
                 l_moist_qty = lqty * l_moist / 100.0
-                l_type = classify_type(l_item, l_moist, party)
+                cfg = get_item_params(l_item, l_moist, party)
+
+                if cfg["category"].strip().lower() == "consumable":
+                    consumable_rows.append({
+                        "FARM": farm, "SUPPLIER": party, "Item": l_item,
+                        "Cost Category": cfg["category"], "Qty": lqty,
+                        "Moisture %": l_moist, "Amount": l_amt,
+                        "Freight Amt": header_frt * share, "Other Amt": header_oth * share
+                    })
+                    continue
 
                 exploded_rows.append({
-                    "FARM": farm, "SUPPLIER": party, "TYPE": l_type,
+                    "FARM": farm, "SUPPLIER": party, "TYPE": cfg["category"],
                     "Qty": lqty, "Moisture Qty": l_moist_qty, "Moist %": l_moist,
-                    "Purchase Amt": l_amt,
-                    "Freight Amt": header_frt * share,
-                    "Other Amt": header_oth * share,
+                    "Purchase Amt": l_amt, "Freight Amt": header_frt * share, "Other Amt": header_oth * share,
+                    "Target": cfg["target"], "Loss %": cfg["loss"], "Drying": cfg["drying"], "Overhead": cfg["overhead"]
                 })
         else:
             if header_qty <= 0: continue
-            l_type = classify_type(header_item, header_moist_pct, party)
             l_moist_qty = float(p["Moisture Qty"] or (header_qty * header_moist_pct / 100.0))
+            cfg = get_item_params(header_item, header_moist_pct, party)
+            if cfg["category"].strip().lower() == "consumable":
+                consumable_rows.append({
+                    "FARM": farm, "SUPPLIER": party, "Item": header_item,
+                    "Cost Category": cfg["category"], "Qty": header_qty,
+                    "Moisture %": header_moist_pct, "Amount": float(p["Amount"] or 0),
+                    "Freight Amt": header_frt, "Other Amt": header_oth
+                })
+                continue
             exploded_rows.append({
-                "FARM": farm, "SUPPLIER": party, "TYPE": l_type,
+                "FARM": farm, "SUPPLIER": party, "TYPE": cfg["category"],
                 "Qty": header_qty, "Moisture Qty": l_moist_qty, "Moist %": header_moist_pct,
-                "Purchase Amt": float(p["Amount"] or 0),
-                "Freight Amt": header_frt,
-                "Other Amt": header_oth,
+                "Purchase Amt": float(p["Amount"] or 0), "Freight Amt": header_frt, "Other Amt": header_oth,
+                "Target": cfg["target"], "Loss %": cfg["loss"], "Drying": cfg["drying"], "Overhead": cfg["overhead"]
             })
 
     exp_df = pd.DataFrame(exploded_rows)
     if exp_df.empty:
-        st.info("No supplier item data for this filter.")
+        st.info("No biomass item data for this filter (or only Consumables found).")
     else:
         supp_rows = []
         group_cols = ["FARM", "SUPPLIER", "TYPE"] if selected_farm == "All Farms" else ["SUPPLIER", "TYPE"]
@@ -875,45 +823,37 @@ with tab3:
 
             qty = group["Qty"].sum()
             if qty <= 0: continue
-
             m_qty = group["Moisture Qty"].sum()
             moist = m_qty / qty if qty > 0 else 0
             pur_amt = group["Purchase Amt"].sum()
             frt_amt = group["Freight Amt"].sum()
             oth_amt = group["Other Amt"].sum()
 
-            pur_kg = pur_amt / qty if qty > 0 else 0
-            frt_kg = frt_amt / qty if qty > 0 else 0
-            oth_kg = oth_amt / qty if qty > 0 else 0
+            pur_kg = pur_amt / qty
+            frt_kg = frt_amt / qty
+            oth_kg = oth_amt / qty
             tot_kg = pur_kg + frt_kg + oth_kg
             eff_dry = tot_kg / (1 - moist) if moist < 1 else 0
 
-            target, loss_pct, drying_cost = get_param(typ)
-            process_loss = eff_dry * loss_pct
-            total_cost = eff_dry + drying_cost + process_loss + other_overhead
-            variance = total_cost - target
+            w_loss = (group["Loss %"] * group["Qty"]).sum() / qty
+            w_drying = (group["Drying"] * group["Qty"]).sum() / qty
+            w_overhead = (group["Overhead"] * group["Qty"]).sum() / qty
+            w_target = (group["Target"] * group["Qty"]).sum() / qty
+
+            process_loss = eff_dry * w_loss
+            total_cost = eff_dry + w_drying + process_loss + w_overhead
+            variance = total_cost - w_target
 
             row_dict = {
-                "SUPPLIER": party,
-                "TYPE": typ,
+                "SUPPLIER": party, "TYPE": typ,
                 "Saw Dust Qty(Tonne)": qty / 1000.0,
-                "Moisture Qty": m_qty / 1000.0,
-                "Moist %": moist,
-                "PURCHASE COST KG": pur_kg,
-                "FRT PER KG": frt_kg,
-                "OTHER PER KG": oth_kg,
-                "TOTAL COST PER KG": tot_kg,
-                "EFFECTIVE COST DRY MATERIAL": eff_dry,
-                "PURCHASE AMT": pur_amt,
-                "FRT AMT": frt_amt,
-                "OTHER EXP": oth_amt,
-                "Process loss %": loss_pct,
-                "Drying Cost": drying_cost,
-                "Process Loss": process_loss,
-                "Other Overhead": other_overhead,
-                "TARGET": target,
-                "Total Cost (₹/kg)": total_cost,
-                "Var vs Target": variance,
+                "Moisture Qty": m_qty / 1000.0, "Moist %": moist,
+                "PURCHASE COST KG": pur_kg, "FRT PER KG": frt_kg, "OTHER PER KG": oth_kg,
+                "TOTAL COST PER KG": tot_kg, "EFFECTIVE COST DRY MATERIAL": eff_dry,
+                "PURCHASE AMT": pur_amt, "FRT AMT": frt_amt, "OTHER EXP": oth_amt,
+                "Process loss %": w_loss, "Drying Cost": w_drying, "Process Loss": process_loss,
+                "Other Overhead": w_overhead, "TARGET": w_target,
+                "Total Cost (₹/kg)": total_cost, "Var vs Target": variance
             }
             if selected_farm == "All Farms":
                 row_dict = {"FARM": farm_k, **row_dict}
@@ -922,20 +862,16 @@ with tab3:
         supp_base = pd.DataFrame(supp_rows).sort_values(["SUPPLIER", "TYPE"])
 
         def make_summary_row(sub_df, label):
-            if sub_df.empty:
-                return None
+            if sub_df.empty: return None
             q_tonne = sub_df["Saw Dust Qty(Tonne)"].sum()
-            if q_tonne <= 0:
-                return None
+            if q_tonne <= 0: return None
             q = q_tonne * 1000.0
             mq_tonne = sub_df["Moisture Qty"].sum()
             mq = mq_tonne * 1000.0
             m_pct = mq / q
-
             p_amt = sub_df["PURCHASE AMT"].sum()
             f_amt = sub_df["FRT AMT"].sum()
             o_amt = sub_df["OTHER EXP"].sum()
-
             p_kg = p_amt / q
             f_kg = f_amt / q
             o_kg = o_amt / q
@@ -944,33 +880,22 @@ with tab3:
 
             w_loss = (sub_df["Process loss %"] * sub_df["Saw Dust Qty(Tonne)"]).sum() / q_tonne
             w_drying = (sub_df["Drying Cost"] * sub_df["Saw Dust Qty(Tonne)"]).sum() / q_tonne
+            w_overhead = (sub_df["Other Overhead"] * sub_df["Saw Dust Qty(Tonne)"]).sum() / q_tonne
             w_target = (sub_df["TARGET"] * sub_df["Saw Dust Qty(Tonne)"]).sum() / q_tonne
 
             proc_loss = eff * w_loss
-            tot_cost = eff + w_drying + proc_loss + other_overhead
+            tot_cost = eff + w_drying + proc_loss + w_overhead
             var = tot_cost - w_target
 
             base = {
-                "SUPPLIER": label,
-                "TYPE": "",
-                "Saw Dust Qty(Tonne)": q_tonne,
-                "Moisture Qty": mq_tonne,
-                "Moist %": m_pct,
-                "PURCHASE COST KG": p_kg,
-                "FRT PER KG": f_kg,
-                "OTHER PER KG": o_kg,
-                "TOTAL COST PER KG": t_kg,
-                "EFFECTIVE COST DRY MATERIAL": eff,
-                "PURCHASE AMT": p_amt,
-                "FRT AMT": f_amt,
-                "OTHER EXP": o_amt,
-                "Process loss %": w_loss,
-                "Drying Cost": w_drying,
-                "Process Loss": proc_loss,
-                "Other Overhead": other_overhead,
-                "TARGET": w_target,
-                "Total Cost (₹/kg)": tot_cost,
-                "Var vs Target": var,
+                "SUPPLIER": label, "TYPE": "",
+                "Saw Dust Qty(Tonne)": q_tonne, "Moisture Qty": mq_tonne, "Moist %": m_pct,
+                "PURCHASE COST KG": p_kg, "FRT PER KG": f_kg, "OTHER PER KG": o_kg,
+                "TOTAL COST PER KG": t_kg, "EFFECTIVE COST DRY MATERIAL": eff,
+                "PURCHASE AMT": p_amt, "FRT AMT": f_amt, "OTHER EXP": o_amt,
+                "Process loss %": w_loss, "Drying Cost": w_drying, "Process Loss": proc_loss,
+                "Other Overhead": w_overhead, "TARGET": w_target,
+                "Total Cost (₹/kg)": tot_cost, "Var vs Target": var
             }
             if selected_farm == "All Farms":
                 base = {"FARM": "", **base}
@@ -979,12 +904,11 @@ with tab3:
         summary_frames = []
         tot_r = make_summary_row(supp_base, "TOTAL")
         if tot_r: summary_frames.append(tot_r)
-
         for cat_label, cond in [
             ("PIne(Wet)", supp_base["TYPE"] == "PIne(Wet)"),
             ("PIne(DRY)", supp_base["TYPE"] == "PIne(DRY)"),
             ("REG", supp_base["TYPE"] == "REG"),
-            ("PINE", supp_base["TYPE"].isin(["PIne(Wet)", "PIne(DRY)"])),
+            ("PINE", supp_base["TYPE"].isin(["PIne(Wet)", "PIne(DRY)"]))
         ]:
             sub = supp_base.loc[cond]
             if not sub.empty:
@@ -992,32 +916,30 @@ with tab3:
                 if r: summary_frames.append(r)
 
         supp_display = pd.concat([supp_base, pd.DataFrame(summary_frames)], ignore_index=True) if summary_frames else supp_base.copy()
-
         fmt3 = {
-            "Saw Dust Qty(Tonne)": "{:,.2f}",
-            "Moisture Qty": "{:,.2f}",
-            "Moist %": "{:.2%}",
-            "PURCHASE COST KG": "₹{:.2f}",
-            "FRT PER KG": "₹{:.2f}",
-            "OTHER PER KG": "₹{:.2f}",
-            "TOTAL COST PER KG": "₹{:.2f}",
-            "EFFECTIVE COST DRY MATERIAL": "₹{:.2f}",
-            "PURCHASE AMT": "₹{:,.2f}",
-            "FRT AMT": "₹{:,.2f}",
-            "OTHER EXP": "₹{:,.2f}",
-            "Process loss %": "{:.2%}",
-            "Drying Cost": "₹{:.2f}",
-            "Process Loss": "₹{:.2f}",
-            "Other Overhead": "₹{:.2f}",
-            "TARGET": "₹{:.2f}",
-            "Total Cost (₹/kg)": "₹{:.2f}",
-            "Var vs Target": "₹{:+.2f}",
+            "Saw Dust Qty(Tonne)": "{:,.2f}", "Moisture Qty": "{:,.2f}", "Moist %": "{:.2%}",
+            "PURCHASE COST KG": "₹{:.2f}", "FRT PER KG": "₹{:.2f}", "OTHER PER KG": "₹{:.2f}",
+            "TOTAL COST PER KG": "₹{:.2f}", "EFFECTIVE COST DRY MATERIAL": "₹{:.2f}",
+            "PURCHASE AMT": "₹{:,.2f}", "FRT AMT": "₹{:,.2f}", "OTHER EXP": "₹{:,.2f}",
+            "Process loss %": "{:.2%}", "Drying Cost": "₹{:.2f}", "Process Loss": "₹{:.2f}",
+            "Other Overhead": "₹{:.2f}", "TARGET": "₹{:.2f}",
+            "Total Cost (₹/kg)": "₹{:.2f}", "Var vs Target": "₹{:+.2f}"
         }
-        if selected_farm == "All Farms":
-            fmt3["FARM"] = "{}"
-
+        if selected_farm == "All Farms": fmt3["FARM"] = "{}"
         render_excel_table(supp_display, fmt3, is_supplier_sheet=True)
         st.download_button("⬇️ Download Supplier Cost Sheet Excel", data=to_excel_bytes(supp_display, "Supplier Cost"), file_name="supplier_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+
+    # Separate Consumables table (excluded from Biomass Cost Sheet)
+    if consumable_rows:
+        st.markdown("---")
+        st.markdown("#### 🚫 Excluded Consumables (Not part of Biomass Cost Sheet)")
+        st.caption("These items are marked as 'Consumable' in Item Master and are excluded from Biomass Supplier Cost Sheet.")
+        cdf = pd.DataFrame(consumable_rows).sort_values(["SUPPLIER", "Item"])
+        fmt_c = {
+            "Qty": "{:,.2f}", "Moisture %": "{:.2%}",
+            "Amount": "₹{:,.2f}", "Freight Amt": "₹{:,.2f}", "Other Amt": "₹{:,.2f}"
+        }
+        render_excel_table(cdf, fmt_c)
 
 # ------------------------------------------------------------
 # TAB 4: MONTHLY P&L BREAKDOWN
@@ -1025,40 +947,28 @@ with tab3:
 with tab4:
     st.markdown("### 📅 Monthly P&L Breakdown")
     st.caption("Summary by Supplier with bottom-line totals and consistent landed cost (Purchase + Freight + Other).")
-
     supp_rows = []
     for (farm, party), group in fdf.groupby(["Farm Name", "Party name"]):
         if not party or party in ("None", "Unknown"): continue
         qty = group["Qty"].sum()
         if qty == 0: continue
-
         amt = group["Amount"].sum()
         frt = group["Total Freight"].sum()
         oth = group["Other Charges"].sum()
         landed_amt = amt + frt + oth
         moist = (group["Moisture %"] * group["Qty"]).sum() / qty
-
         pur_c = amt / qty
         frt_c = frt / qty
         oth_c = oth / qty
         tot_c = pur_c + frt_c + oth_c
         dry_c = tot_c / (1 - moist / 100) if moist < 100 else 0
         dry_wt = qty * (1 - moist / 100) / 1000
-
         row_dict = {
-            "SUPPLIER": party,
-            "Qty(Tonne)": qty / 1000,
-            "Moist %": moist / 100.0,
-            "PURCHASE/kg": pur_c,
-            "FRT/kg": frt_c,
-            "OTHER/kg": oth_c,
-            "TOTAL COST/kg": tot_c,
-            "EFFECTIVE COST": dry_c,
-            "PURCHASE AMT": amt,
-            "FRT AMT": frt,
-            "OTHER AMT": oth,
-            "TOTAL LANDED AMT": landed_amt,
-            "Dry Wt (Tonne)": dry_wt
+            "SUPPLIER": party, "Qty(Tonne)": qty / 1000, "Moist %": moist / 100.0,
+            "PURCHASE/kg": pur_c, "FRT/kg": frt_c, "OTHER/kg": oth_c,
+            "TOTAL COST/kg": tot_c, "EFFECTIVE COST": dry_c,
+            "PURCHASE AMT": amt, "FRT AMT": frt, "OTHER AMT": oth,
+            "TOTAL LANDED AMT": landed_amt, "Dry Wt (Tonne)": dry_wt
         }
         if selected_farm == "All Farms":
             row_dict = {"FARM": farm, **row_dict}
@@ -1073,50 +983,28 @@ with tab4:
         tot_oth = fdf["Other Charges"].sum()
         tot_landed = tot_pur + tot_frt + tot_oth
         tot_dry_wt = tot_qty * (1 - tot_moist_raw / 100) / 1000
-
         tot_pur_kg = tot_pur / tot_qty if tot_qty > 0 else 0
         tot_frt_kg = tot_frt / tot_qty if tot_qty > 0 else 0
         tot_oth_kg = tot_oth / tot_qty if tot_qty > 0 else 0
         tot_all_kg = tot_pur_kg + tot_frt_kg + tot_oth_kg
         tot_eff = tot_all_kg / (1 - tot_moist_raw / 100) if tot_moist_raw < 100 else 0
-
         total_row = {
-            "SUPPLIER": "TOTAL",
-            "Qty(Tonne)": tot_qty / 1000,
-            "Moist %": tot_moist_raw / 100.0,
-            "PURCHASE/kg": tot_pur_kg,
-            "FRT/kg": tot_frt_kg,
-            "OTHER/kg": tot_oth_kg,
-            "TOTAL COST/kg": tot_all_kg,
-            "EFFECTIVE COST": tot_eff,
-            "PURCHASE AMT": tot_pur,
-            "FRT AMT": tot_frt,
-            "OTHER AMT": tot_oth,
-            "TOTAL LANDED AMT": tot_landed,
-            "Dry Wt (Tonne)": tot_dry_wt
+            "SUPPLIER": "TOTAL", "Qty(Tonne)": tot_qty / 1000, "Moist %": tot_moist_raw / 100.0,
+            "PURCHASE/kg": tot_pur_kg, "FRT/kg": tot_frt_kg, "OTHER/kg": tot_oth_kg,
+            "TOTAL COST/kg": tot_all_kg, "EFFECTIVE COST": tot_eff,
+            "PURCHASE AMT": tot_pur, "FRT AMT": tot_frt, "OTHER AMT": tot_oth,
+            "TOTAL LANDED AMT": tot_landed, "Dry Wt (Tonne)": tot_dry_wt
         }
         if selected_farm == "All Farms":
             total_row = {"FARM": "", **total_row}
-
         mdf_display = pd.concat([mdf_display, pd.DataFrame([total_row])], ignore_index=True)
-
         fmt4 = {
-            "Qty(Tonne)": "{:,.2f}",
-            "Moist %": "{:.2%}",
-            "PURCHASE/kg": "₹{:.2f}",
-            "FRT/kg": "₹{:.2f}",
-            "OTHER/kg": "₹{:.2f}",
-            "TOTAL COST/kg": "₹{:.2f}",
-            "EFFECTIVE COST": "₹{:.2f}",
-            "PURCHASE AMT": "₹{:,.2f}",
-            "FRT AMT": "₹{:,.2f}",
-            "OTHER AMT": "₹{:,.2f}",
-            "TOTAL LANDED AMT": "₹{:,.2f}",
-            "Dry Wt (Tonne)": "{:,.2f}"
+            "Qty(Tonne)": "{:,.2f}", "Moist %": "{:.2%}", "PURCHASE/kg": "₹{:.2f}",
+            "FRT/kg": "₹{:.2f}", "OTHER/kg": "₹{:.2f}", "TOTAL COST/kg": "₹{:.2f}",
+            "EFFECTIVE COST": "₹{:.2f}", "PURCHASE AMT": "₹{:,.2f}", "FRT AMT": "₹{:,.2f}",
+            "OTHER AMT": "₹{:,.2f}", "TOTAL LANDED AMT": "₹{:,.2f}", "Dry Wt (Tonne)": "{:,.2f}"
         }
-        if selected_farm == "All Farms":
-            fmt4["FARM"] = "{}"
-
+        if selected_farm == "All Farms": fmt4["FARM"] = "{}"
         render_excel_table(mdf_display, fmt4)
         st.download_button("⬇️ Download Monthly P&L Excel", data=to_excel_bytes(mdf_display, "Monthly P&L"), file_name=f"monthly_pl_{selected_month}_{selected_year}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
     else:
