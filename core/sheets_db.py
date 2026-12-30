@@ -16,7 +16,7 @@ SCHEMA: dict[str, list[str]] = {
     "users": ["User ID", "Username", "Password Hash", "Role", "Active", "Created At"],
     "farm_master": ["Farm ID", "Farm Name", "Location", "Owner", "Contact", "Active", "Created At"],
     "party_master": ["Party ID", "Party Name", "Contact", "Address", "GSTIN", "Active", "Created At"],
-    "item_master": ["Item ID", "Item Name", "Unit", "Default Price", "Active", "Created At"],
+    "item_master": ["Item ID", "Item Name", "Unit", "Default Price", "Active", "Created At","Cost Category", "Target (₹/kg)", "Process Loss %", "Drying Cost (₹/kg)", "Other Overhead (₹/kg)"],
     "transporter_master": ["Transporter ID", "Name", "Contact", "Vehicle Count", "Active", "Created At"],
     "employee_master": ["Employee ID", "Name", "Role", "Contact", "Active", "Created At"],
     "purchases": ["Purchase ID", "Month", "Year", "Date", "Invoice no", "Party ID", "Party name", "Item ID", "Item", "Moisture %", "Qty", "Unit", "price", "Amount", "CGST", "SGST", "IGST", "ROUND OFF", "Total amount", "Moisture Qty", "Actual Qty", "Employee ID", "Employee Name", "Transport Type", "Vehicle No", "Transporter ID", "Transporter Name", "Starting Km", "End Km", "Km covered", "Transportation Amount", "Other Charges", "Places Visited", "Farm ID", "Farm Name", "Invoice Link", "Created At"],
