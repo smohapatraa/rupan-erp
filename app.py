@@ -473,7 +473,7 @@ with qa4: st.page_link("pages/2_Item_Master.py", label="📦 Item Master (Cost P
 with qa5: st.page_link("pages/1_Party_Master.py", label="🤝 Parties", icon="👥")
 
 # ============================================================
-# LOAD DATA (purchases + purchase_items + item_master)
+# LOAD DATA
 # ============================================================
 @st.cache_data(ttl=300, show_spinner="Loading database…")
 def load_dashboard_data():
@@ -512,6 +512,7 @@ df["Moisture Qty"] = pd.to_numeric(df.get("Moisture Qty"), errors="coerce").fill
 df["Transportation Amount"] = pd.to_numeric(df.get("Transportation Amount"), errors="coerce").fillna(0)
 df["Other Charges"] = pd.to_numeric(df.get("Other Charges"), errors="coerce").fillna(0)
 df["Transport Type"] = df.get("Transport Type", "").fillna("").astype(str).str.strip()
+df["Transporter Name"] = df.get("Transporter Name", "").fillna("").astype(str).str.strip()
 
 # Build Item Master parameter map
 item_param_map = {}
@@ -548,19 +549,37 @@ def get_item_params(item_name, moisture_val=0, party_name=""):
         "overhead": 3.5,
     }
 
-# Step 4B: Effective Freight calculation (replaces old Own Vehicle Expander)
+# ============================================================
+# FIXED: Effective Freight Calculation
+# ============================================================
 def get_effective_freight(row):
+    """
+    Priority:
+      1. If Transportation Amount > 0, use it as-is.
+      2. If Transport Type explicitly says Self Pickup / Own Pick-up => 1000.
+      3. If Transport Type explicitly says Own Truck => 8000.
+      4. Legacy 'By Vehicle' ONLY gets 1000 if Transporter Name actually contains 'own'
+         (NOT blank/None — because blank transporter means no freight info).
+      5. Otherwise 0.
+    """
     amt = safe_float(row.get("Transportation Amount"), 0.0)
     if amt > 0:
         return amt
-    tt = str(row.get("Transport Type", "") or "").strip()
+
+    tt = str(row.get("Transport Type", "") or "").strip().lower()
     tr = str(row.get("Transporter Name", "") or "").strip().lower()
-    if "Self Pickup" in tt or "Own Pick-up" in tt:
+
+    # New dropdown values
+    if "self pickup" in tt or "own pick-up" in tt or "own pickup" in tt:
         return 1000.0
-    if "Own Truck" in tt:
+    if "own truck" in tt:
         return 8000.0
-    if tt == "By Vehicle" and ("own" in tr or tr in ("", "none")):
+
+    # Legacy "By Vehicle" — only if transporter explicitly says own
+    if tt == "by vehicle" and ("own vehicle" in tr or tr == "own"):
         return 1000.0
+
+    # Blank / None transporter => no auto freight
     return 0.0
 
 df["Total Freight"] = df.apply(get_effective_freight, axis=1)
