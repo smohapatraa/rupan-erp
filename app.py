@@ -407,13 +407,6 @@ def classify_type(item_name, moisture_val=0, party_name=""):
         return "PIne(Wet)" if float(moisture_val or 0) >= 30 else "PIne(DRY)"
     return "REG"
 
-def calc_own_veh_cost(transport_type, own_truck, own_pickup, apply_rule):
-    if not apply_rule: return 0.0
-    t = str(transport_type or "").strip().lower()
-    if t in ("by vehicle", "own truck", "own vehicle"): return float(own_truck)
-    if t in ("self pickup", "own pick-up", "own pickup"): return float(own_pickup)
-    return 0.0
-
 def safe_float(val, default=0.0):
     try:
         if val is None or str(val).strip() == "": return default
@@ -486,7 +479,7 @@ with qa5: st.page_link("pages/1_Party_Master.py", label="🤝 Parties", icon="�
 def load_dashboard_data():
     purchases = sheets_db.list_all("purchases")
     purchase_items = sheets_db.list_all("purchase_items")
-    item_master = sheets_db.list_all("item_master")  # load all items (active or inactive)
+    item_master = sheets_db.list_all("item_master")
     return purchases, purchase_items, item_master
 
 try:
@@ -520,7 +513,7 @@ df["Transportation Amount"] = pd.to_numeric(df.get("Transportation Amount"), err
 df["Other Charges"] = pd.to_numeric(df.get("Other Charges"), errors="coerce").fillna(0)
 df["Transport Type"] = df.get("Transport Type", "").fillna("").astype(str).str.strip()
 
-# Build Item Master parameter map keyed by normalized Item Name
+# Build Item Master parameter map
 item_param_map = {}
 if not im_df.empty:
     for _, r in im_df.iterrows():
@@ -546,7 +539,6 @@ def get_item_params(item_name, moisture_val=0, party_name=""):
             "drying": p["drying"],
             "overhead": p["overhead"],
         }
-    # fallback if item not found in master
     cat = classify_type(item_name, moisture_val, party_name)
     return {
         "category": cat,
@@ -555,6 +547,24 @@ def get_item_params(item_name, moisture_val=0, party_name=""):
         "drying": 0.85 if cat in ("PIne(Wet)", "REG", "Ply chilka") else 0.15,
         "overhead": 3.5,
     }
+
+# Step 4B: Effective Freight calculation (replaces old Own Vehicle Expander)
+def get_effective_freight(row):
+    amt = safe_float(row.get("Transportation Amount"), 0.0)
+    if amt > 0:
+        return amt
+    tt = str(row.get("Transport Type", "") or "").strip()
+    tr = str(row.get("Transporter Name", "") or "").strip().lower()
+    if "Self Pickup" in tt or "Own Pick-up" in tt:
+        return 1000.0
+    if "Own Truck" in tt:
+        return 8000.0
+    if tt == "By Vehicle" and ("own" in tr or tr in ("", "none")):
+        return 1000.0
+    return 0.0
+
+df["Total Freight"] = df.apply(get_effective_freight, axis=1)
+df["Landed Amount"] = df["Amount"] + df["Total Freight"] + df["Other Charges"]
 
 # ============================================================
 # GLOBAL FILTERS
@@ -576,17 +586,6 @@ fdf = df.loc[mask].copy()
 if fdf.empty:
     st.warning("No records match the selected Farm / Year / Month filter.")
     st.stop()
-
-# Own Vehicle option (kept minimal; parameters now live in Item Master)
-with st.expander("🚚 Own Vehicle Freight Setting", expanded=False):
-    apply_own_veh = st.checkbox("Apply Own Vehicle Allowance", value=False, help="If checked, adds Own Truck/Pick-up allowance to Transport Amount for Cost Sheet calculation.")
-    pc1, pc2 = st.columns(2)
-    with pc1: own_truck_rate = st.number_input("Own Truck (By Vehicle) ₹", value=8000.0, step=500.0)
-    with pc2: own_pickup_rate = st.number_input("Own Pick-up (Self Pickup) ₹", value=1000.0, step=100.0)
-
-fdf["Own Veh Cost"] = fdf["Transport Type"].apply(lambda x: calc_own_veh_cost(x, own_truck_rate, own_pickup_rate, apply_own_veh))
-fdf["Total Freight"] = fdf["Transportation Amount"] + fdf["Own Veh Cost"]
-fdf["Landed Amount"] = fdf["Amount"] + fdf["Total Freight"] + fdf["Other Charges"]
 
 st.caption(f"Showing **{len(fdf):,}** purchases | Farm: **{selected_farm}** | Period: **{selected_month} {selected_year}**")
 st.markdown("---")
@@ -735,7 +734,7 @@ with tab2:
         st.info("No employee data for this filter.")
 
 # ------------------------------------------------------------
-# TAB 3: SUPPLIER LANDED & PRODUCTION COST SHEET (USING ITEM MASTER)
+# TAB 3: SUPPLIER LANDED & PRODUCTION COST SHEET
 # ------------------------------------------------------------
 with tab3:
     st.markdown("#### 🏢 Supplier Landed Cost & Production Cost Sheet")
@@ -929,7 +928,6 @@ with tab3:
         render_excel_table(supp_display, fmt3, is_supplier_sheet=True)
         st.download_button("⬇️ Download Supplier Cost Sheet Excel", data=to_excel_bytes(supp_display, "Supplier Cost"), file_name="supplier_cost_sheet.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
-    # Separate Consumables table (excluded from Biomass Cost Sheet)
     if consumable_rows:
         st.markdown("---")
         st.markdown("#### 🚫 Excluded Consumables (Not part of Biomass Cost Sheet)")
